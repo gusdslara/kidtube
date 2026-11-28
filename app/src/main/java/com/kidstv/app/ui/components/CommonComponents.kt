@@ -3,7 +3,6 @@ package com.kidstv.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -68,6 +72,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kidstv.app.data.db.DownloadStatus
 import com.kidstv.app.data.db.PlaylistWithVideos
 import com.kidstv.app.data.db.VideoEntity
 import com.kidstv.app.data.db.VideoSourceType
@@ -79,7 +84,8 @@ import java.io.File
 @Composable
 fun VideoThumbnail(
     video: VideoEntity,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showLabel: Boolean = true
 ) {
     val model: Any? = remember(video.thumbnailPathOrUrl) {
         val raw = video.thumbnailPathOrUrl
@@ -111,28 +117,36 @@ fun VideoThumbnail(
             )
         }
 
-        // Source badge
-        Surface(
-            color = Color.Black.copy(alpha = 0.72f),
-            shape = RoundedCornerShape(6.dp),
+        // Duração / origem (canto inferior esquerdo)
+        if (showLabel) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+            ) {
+                val label = when {
+                    video.durationMs > 0L -> Formatters.formatDuration(video.durationMs)
+                    video.sourceType == VideoSourceType.YOUTUBE -> "YouTube"
+                    else -> "Local"
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        // Vídeo baixado (ou baixando): selo no canto inferior direito
+        DownloadBadge(
+            video = video,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(6.dp)
-        ) {
-            val label = if (video.sourceType == VideoSourceType.YOUTUBE) {
-                "YouTube"
-            } else if (video.durationMs > 0L) {
-                Formatters.formatDuration(video.durationMs)
-            } else {
-                "Local"
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
+        )
     }
 }
 
@@ -154,7 +168,6 @@ fun HorizontalVideoCard(
         modifier = modifier
             .width(204.dp)
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         border = border,
@@ -211,16 +224,19 @@ fun FeedVideoCard(
     onPlay: () -> Unit,
     onAddToPlaylist: ((Long) -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDownload: (() -> Unit)? = null,
+    onRemoveDownload: (() -> Unit)? = null,
+    rating: Int = 0
 ) {
     var focused by remember { mutableStateOf(false) }
     var showPlMenu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable(onClick = onPlay),
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
@@ -268,7 +284,13 @@ fun FeedVideoCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     val detail = buildString {
-                        append(if (video.sourceType == VideoSourceType.YOUTUBE) "YouTube" else "Arquivo local")
+                        append(
+                            when {
+                                video.isDownloadedYouTube -> "YouTube (baixado)"
+                                video.sourceType == VideoSourceType.YOUTUBE -> "YouTube"
+                                else -> "Arquivo local"
+                            }
+                        )
                         if (video.fileSizeBytes > 0L) {
                             append(" • ")
                             append(Formatters.formatBytes(video.fileSizeBytes))
@@ -286,8 +308,39 @@ fun FeedVideoCard(
                     )
                 }
 
+                if (rating != 0 && !canManage) {
+                    Icon(
+                        imageVector = if (rating > 0) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbDown,
+                        contentDescription = if (rating > 0) "Você gostou" else "Você não gostou",
+                        tint = if (rating > 0) KidsColors.Secondary else KidsColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
                 if (canManage) {
                     Row {
+                        if (onDownload != null && video.sourceType == VideoSourceType.YOUTUBE &&
+                            !video.isDownloadedYouTube &&
+                            video.downloadStatus != DownloadStatus.QUEUED &&
+                            video.downloadStatus != DownloadStatus.DOWNLOADING
+                        ) {
+                            IconButton(onClick = onDownload) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = "Baixar para assistir offline",
+                                    tint = KidsColors.TextSecondary
+                                )
+                            }
+                        }
+                        if (onRemoveDownload != null && video.isDownloadedYouTube) {
+                            IconButton(onClick = onRemoveDownload) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudOff,
+                                    contentDescription = "Apagar download (volta ao streaming)",
+                                    tint = KidsColors.TextSecondary
+                                )
+                            }
+                        }
                         if (onAddToPlaylist != null && playlists.isNotEmpty()) {
                             Box {
                                 IconButton(onClick = { showPlMenu = true }) {
@@ -314,7 +367,7 @@ fun FeedVideoCard(
                             }
                         }
                         if (onDelete != null) {
-                            IconButton(onClick = onDelete) {
+                            IconButton(onClick = { confirmDelete = true }) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Excluir vídeo",
@@ -326,6 +379,17 @@ fun FeedVideoCard(
                 }
             }
         }
+    }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Excluir vídeo?") },
+            text = { Text("\"${video.title}\" sai do catálogo e dos canais. Arquivos baixados são apagados.") },
+            confirmButton = {
+                Button(onClick = { confirmDelete = false; onDelete() }) { Text("Excluir") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } }
+        )
     }
 }
 
@@ -421,6 +485,11 @@ fun PinDialog(
     var confirmPin by remember { mutableStateOf("") }
     var currentPin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val firstFieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
+        runCatching { firstFieldFocus.requestFocus() }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -440,7 +509,7 @@ fun PinDialog(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().focusRequester(firstFieldFocus)
                     )
                 }
                 OutlinedTextField(
@@ -450,7 +519,8 @@ fun PinDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = if (requireCurrentPin) Modifier.fillMaxWidth()
+                    else Modifier.fillMaxWidth().focusRequester(firstFieldFocus)
                 )
                 if (isFirstTimeSetup || requireCurrentPin) {
                     OutlinedTextField(

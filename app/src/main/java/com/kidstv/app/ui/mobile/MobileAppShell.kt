@@ -1,5 +1,33 @@
 package com.kidstv.app.ui.mobile
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.ui.draw.clip
+import com.kidstv.app.ui.components.VideoThumbnail
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
 import android.app.Activity
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -31,6 +59,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cast
@@ -45,6 +74,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,6 +103,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -92,10 +123,8 @@ import com.kidstv.app.data.db.PlaylistWithVideos
 import com.kidstv.app.data.db.VideoEntity
 import com.kidstv.app.data.db.VideoSourceType
 import com.kidstv.app.data.security.KioskLockController
-import com.kidstv.app.player.LocalVideoPlayerView
-import com.kidstv.app.player.YouTubePlayerView
+import com.kidstv.app.player.KidVideoPlayer
 import com.kidstv.app.ui.KidsTvViewModel
-import com.kidstv.app.ui.components.AddVideoDialog
 import com.kidstv.app.ui.components.CableTvGuideContent
 import com.kidstv.app.ui.components.ChannelEditorDialog
 import com.kidstv.app.ui.components.ChannelLogoBadge
@@ -104,6 +133,10 @@ import com.kidstv.app.ui.components.ChannelZapperBar
 import com.kidstv.app.ui.components.FeedVideoCard
 import com.kidstv.app.ui.components.HorizontalVideoCard
 import com.kidstv.app.ui.components.KidTubeEmblem
+import com.kidstv.app.ui.components.LocalDownloadProgress
+import com.kidstv.app.ui.components.ParentInsightsPanel
+import com.kidstv.app.ui.components.RatingButtons
+import com.kidstv.app.ui.components.YouTubeSearchPanel
 import com.kidstv.app.ui.components.KidTubeLogo
 import com.kidstv.app.ui.components.PinDialog
 import com.kidstv.app.ui.components.StorageStatusCard
@@ -144,10 +177,18 @@ fun MobileAppShell(
     val discoveredTvs by viewModel.discoveredTvs.collectAsState()
     val feedback by viewModel.feedbackMessage.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
+    val parentUnlocked by viewModel.parentUnlocked.collectAsState()
+    val stats by viewModel.stats.collectAsState()
+    val insights by viewModel.insights.collectAsState()
+    val ytSearch by viewModel.ytSearch.collectAsState()
+    val downloadProgress by viewModel.downloadProgress.collectAsState()
+    var showParentPinDialog by remember { mutableStateOf(false) }
+    var enterParentsAfterSetup by remember { mutableStateOf(false) }
+    val canManage = parentUnlocked
 
     var currentTab by remember { mutableStateOf(MobileTab.FEED) }
     var showSearchBar by remember { mutableStateOf(false) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var parentSection by remember { mutableStateOf(ParentSection.ADD) }
     var editingChannel by remember { mutableStateOf<PlaylistEntity?>(null) }
     var showCreateChannelDialog by remember { mutableStateOf(false) }
     var showDialpadDialog by remember { mutableStateOf(false) }
@@ -158,6 +199,72 @@ fun MobileAppShell(
     var showMirrorGuide by remember { mutableStateOf(false) }
     var mirrorSettingsUnavailable by remember { mutableStateOf(false) }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
+    var playerMinimized by remember { mutableStateOf(false) }
+    var showExitTvPin by remember { mutableStateOf(false) }
+    var showMiracastPin by remember { mutableStateOf(false) }
+    var showTvRemote by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val lastTvName by viewModel.lastTvName.collectAsState()
+    val tvLost by viewModel.tvConnectionLost.collectAsState()
+    val playbackProgress by viewModel.playbackProgress.collectAsState()
+    val playerPlaying by viewModel.playerPlaying.collectAsState()
+    val expandPlayer: () -> Unit = { playerMinimized = false }
+    val openParents: () -> Unit = {
+        when {
+            parentUnlocked -> currentTab = MobileTab.PARENTS
+            !parental.hasPinConfigured -> { enterParentsAfterSetup = true; showSetupPinDialog = true }
+            else -> showParentPinDialog = true
+        }
+    }
+    // Trocar de aba com o vídeo aberto encolhe o player (como no YouTube) em vez de esconder a aba
+    val onTabClick: (MobileTab) -> Unit = { tab ->
+        if (currentVideo != null) playerMinimized = true
+        if (tab == MobileTab.PARENTS) openParents() else currentTab = tab
+    }
+    // Com a trava ligada, conectar a TV pede a senha (o Smart View fica fora do app fixado)
+    // A janela "Assistir na TV" (status, modo TV liga/desliga, passo a passo)
+    val openTvPicker: () -> Unit = { showMirrorGuide = true }
+    // Abre a lista de TVs (Smart View). Com a trava ligada pede a senha antes (sai do app fixado)
+    val connectTv: () -> Unit = {
+        if (parental.isKidLockActive && parental.hasPinConfigured) {
+            showMiracastPin = true
+        } else {
+            mirrorSettingsUnavailable = !viewModel.openMiracastSettings()
+        }
+    }
+    val requestDisableTvMode: () -> Unit = {
+        if (parental.hasPinConfigured) showExitTvPin = true else viewModel.disableTvModeWithPin(null)
+    }
+    val toggleKidLock: () -> Unit = {
+        if (parental.isKidLockActive) {
+            pendingTabAfterUnlock = null
+            showUnlockDialog = true
+        } else if (!parental.hasPinConfigured) {
+            showSetupPinDialog = true
+        } else if (activity != null) {
+            viewModel.activateKidLock(activity)
+            if (currentTab == MobileTab.PARENTS) currentTab = MobileTab.FEED
+        }
+    }
+
+    // Adicionar vídeos tem um lugar só: Pais > Adicionar (busca, link e aparelho)
+    val openAddVideos: () -> Unit = {
+        parentSection = ParentSection.ADD
+        openParents()
+    }
+
+    // A busca da barra superior só filtra o Início: some (e limpa) nas outras abas
+    LaunchedEffect(currentTab) {
+        if (currentTab != MobileTab.FEED) {
+            showSearchBar = false
+            if (searchQuery.isNotEmpty()) viewModel.updateSearchQuery("")
+        }
+    }
+
+    // Se a sessão dos pais expirar com a aba Pais aberta, volta ao Início
+    LaunchedEffect(parentUnlocked) {
+        if (!parentUnlocked && currentTab == MobileTab.PARENTS) currentTab = MobileTab.FEED
+    }
 
     val activeChannel = playlists.firstOrNull { it.playlist.id == activeChannelId }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -184,103 +291,161 @@ fun MobileAppShell(
         if (showMirrorGuide) mirrorSettingsUnavailable = false
     }
 
-    BackHandler(enabled = parental.isKidLockActive || isFullscreen || currentVideo != null) {
-        when {
-            isFullscreen -> viewModel.setFullscreen(false)
-            currentVideo != null -> viewModel.closePlayer()
-            parental.isKidLockActive -> showUnlockDialog = true
+    // Modo TV ligado e a TV caiu: tenta reconectar na última TV abrindo a lista (até 3 vezes,
+    // cada vez que o app volta para a frente). Um app comum não pode conectar sozinho.
+    var reconnectCountdown by remember { mutableIntStateOf(0) }
+    var reconnectAttempts by remember { mutableIntStateOf(0) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeTick++
         }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val autoReconnect = tvLost && parental.forceTvListOnlyMode && !parental.isKidLockActive
+    LaunchedEffect(tvLost) { if (!tvLost) reconnectAttempts = 0 }
+    LaunchedEffect(autoReconnect, resumeTick) {
+        reconnectCountdown = 0
+        if (!autoReconnect || reconnectAttempts >= 3) return@LaunchedEffect
+        for (i in 5 downTo 1) {
+            reconnectCountdown = i
+            kotlinx.coroutines.delay(1000)
+        }
+        reconnectCountdown = 0
+        reconnectAttempts++
+        viewModel.openMiracastSettings()
     }
 
     val playingOnPhone = currentVideo != null && !parental.forceTvListOnlyMode
-    if (playingOnPhone && isFullscreen) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-        ) {
-            MobileVideoPlayerBox(
-                video = currentVideo!!,
-                initialPositionMs = initialSeekPos,
-                kidLockActive = parental.isKidLockActive,
-                isFullscreen = true,
-                onToggleFullscreen = { viewModel.setFullscreen(false) },
-                onNextVideo = { viewModel.playNextInQueue() },
-                onProgress = { pos, dur -> viewModel.onVideoProgress(currentVideo!!.id, pos, dur) },
-                onEnded = { viewModel.playNextInQueue() },
-                modifier = Modifier.fillMaxSize()
-            )
+    val fullscreenPlayer = playingOnPhone && isFullscreen
+    val watchExpanded = playingOnPhone && !isFullscreen && !playerMinimized
+
+    // Celular girado deitado na página do vídeo: entra em tela cheia (como no YouTube Kids)
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    LaunchedEffect(isLandscape) {
+        if (isLandscape && watchExpanded && configuration.smallestScreenWidthDp < 600) {
+            viewModel.setFullscreen(true)
         }
-        return
     }
 
+    BackHandler(enabled = parental.isKidLockActive || isFullscreen || currentVideo != null) {
+        when {
+            isFullscreen -> viewModel.setFullscreen(false)
+            watchExpanded -> playerMinimized = true
+            currentVideo != null && !parental.isKidLockActive -> viewModel.closePlayer()
+            parental.isKidLockActive -> showUnlockDialog = true
+            else -> viewModel.closePlayer()
+        }
+    }
+
+    // Um player só, que muda de lugar (página, mini-player, tela cheia) sem recarregar o vídeo
+    val moviePlayer = remember {
+        movableContentOf { video: VideoEntity, mode: PlayerMode, mod: Modifier ->
+            val channel = playlists.firstOrNull { it.playlist.id == activeChannelId }
+            KidVideoPlayer(
+                video = video,
+                initialPositionMs = initialSeekPos,
+                kidLockActive = parental.isKidLockActive,
+                isFullscreen = mode == PlayerMode.FULLSCREEN,
+                onToggleFullscreen = { viewModel.setFullscreen(mode != PlayerMode.FULLSCREEN) },
+                onNextVideo = { viewModel.playNextInQueue() },
+                onProgress = { pos, dur -> viewModel.onVideoProgress(video.id, pos, dur) },
+                onEnded = { viewModel.onVideoEnded() },
+                modifier = mod,
+                queue = activeQueue.ifEmpty { allVideos },
+                onSelectVideo = { item ->
+                    if (channel != null) {
+                        viewModel.tuneChannel(channel, explicitVideo = item, explicitStartMs = 0L)
+                    } else {
+                        viewModel.playVideo(item, activeQueue)
+                    }
+                },
+                togglePlayRequests = viewModel.playerToggleRequests,
+                onPlayingChanged = { viewModel.onPlayerPlayingChanged(it) },
+                compact = mode == PlayerMode.MINI
+            )
+        }
+    }
+
+    CompositionLocalProvider(LocalDownloadProgress provides downloadProgress) {
     Scaffold(
         containerColor = KidsColors.Background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
+            if (!fullscreenPlayer) Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = KidsColors.Surface),
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             KidTubeLogo(emblemSize = 28.dp)
+                            // Selos de estado: tocar abre o ajuste correspondente
                             if (parental.forceTvListOnlyMode) {
-                                Surface(
-                                    color = KidsColors.PrimaryContainer,
-                                    shape = RoundedCornerShape(999.dp)
-                                ) {
-                                    Text(
-                                        text = "Só TV",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = KidsColors.Primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
+                                StatusChip(
+                                    icon = if (externalDisplay != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+                                    label = "TV",
+                                    warning = externalDisplay == null,
+                                    contentDescription = if (externalDisplay != null) "Modo TV ligado e conectado" else "Modo TV ligado, sem TV conectada",
+                                    onClick = openTvPicker
+                                )
+                            }
+                            if (parental.isKidLockActive) {
+                                StatusChip(
+                                    icon = Icons.Rounded.Lock,
+                                    label = "Travado",
+                                    warning = true,
+                                    contentDescription = "Tela travada. Toque para destravar com a senha dos pais",
+                                    onClick = toggleKidLock
+                                )
                             }
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showSearchBar = !showSearchBar }) {
-                            Icon(
-                                imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = "Pesquisar"
-                            )
-                        }
-                        IconButton(onClick = { showMirrorGuide = true }) {
-                            Icon(
-                                imageVector = if (externalDisplay != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
-                                contentDescription = "Conectar e espelhar na TV",
-                                tint = if (externalDisplay != null) KidsColors.Secondary else KidsColors.TextPrimary
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (parental.isKidLockActive) {
-                                    pendingTabAfterUnlock = null
-                                    showUnlockDialog = true
-                                } else if (!parental.hasPinConfigured) {
-                                    showSetupPinDialog = true
-                                } else if (activity != null) {
-                                    viewModel.activateKidLock(activity)
-                                    if (currentTab == MobileTab.PARENTS) currentTab = MobileTab.FEED
-                                }
+                        if (parentUnlocked) {
+                            IconButton(onClick = { viewModel.lockParent() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = "Sair da área dos pais",
+                                    tint = KidsColors.Warning
+                                )
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (parental.isKidLockActive) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                                contentDescription = if (parental.isKidLockActive) "Desbloquear" else "Travar modo criança",
-                                tint = if (parental.isKidLockActive) KidsColors.Warning else KidsColors.TextPrimary
+                        }
+                        if (currentTab == MobileTab.FEED) {
+                            IconButton(onClick = {
+                                if (showSearchBar) viewModel.updateSearchQuery("")
+                                showSearchBar = !showSearchBar
+                            }) {
+                                Icon(
+                                    imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
+                                    contentDescription = if (showSearchBar) "Fechar filtro" else "Filtrar meus vídeos"
+                                )
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "Mais opções")
+                            }
+                            MoreOptionsMenu(
+                                expanded = showMoreMenu,
+                                onDismiss = { showMoreMenu = false },
+                                tvModeOn = parental.forceTvListOnlyMode,
+                                tvConnected = externalDisplay != null,
+                                tvName = externalDisplay?.name ?: lastTvName,
+                                kidLockActive = parental.isKidLockActive,
+                                onOpenTv = { showMoreMenu = false; openTvPicker() },
+                                onToggleLock = { showMoreMenu = false; toggleKidLock() }
                             )
                         }
                     }
                 )
 
-                if (showSearchBar) {
+                if (showSearchBar && currentTab == MobileTab.FEED) {
                     Surface(color = KidsColors.Surface) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { viewModel.updateSearchQuery(it) },
-                            placeholder = { Text("Buscar vídeos no catálogo...") },
+                            placeholder = { Text("Filtrar meus vídeos...") },
                             singleLine = true,
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                             trailingIcon = {
@@ -299,7 +464,7 @@ fun MobileAppShell(
             }
         },
         floatingActionButton = {
-            if (!parental.isKidLockActive &&
+            if (canManage && !playingOnPhone &&
                 (currentTab == MobileTab.FEED || currentTab == MobileTab.PLAYLISTS || currentTab == MobileTab.CHANNELS)
             ) {
                 FloatingActionButton(
@@ -307,7 +472,7 @@ fun MobileAppShell(
                         if (currentTab == MobileTab.PLAYLISTS || currentTab == MobileTab.CHANNELS) {
                             showCreateChannelDialog = true
                         } else {
-                            showAddDialog = true
+                            openAddVideos()
                         }
                     },
                     containerColor = KidsColors.Primary,
@@ -318,7 +483,27 @@ fun MobileAppShell(
             }
         },
         bottomBar = {
-            if (!isLandscapeOrTablet) {
+            Column {
+            // Modo Só TV: o que toca na TV fica embaixo (como o mini-player), acima da navegação
+            if (parental.forceTvListOnlyMode && !fullscreenPlayer) {
+                NowOnTvBar(
+                    hasExternalDisplay = externalDisplay != null,
+                    tvName = externalDisplay?.name,
+                    pairedTvUrl = parental.pairedTvBaseUrl,
+                    playing = currentVideo,
+                    isPlaying = playerPlaying,
+                    progress = playbackProgress,
+                    onOpenRemote = { if (externalDisplay != null) showTvRemote = true else openTvPicker() },
+                    onConnect = connectTv,
+                    connectionLost = tvLost,
+                    lastTvName = lastTvName,
+                    reconnectCountdown = reconnectCountdown,
+                    kidLockActive = parental.isKidLockActive,
+                    onTogglePlay = { viewModel.togglePlayerPlayback() },
+                    onNext = { viewModel.playNextInQueue() }
+                )
+            }
+            if (!isLandscapeOrTablet && !fullscreenPlayer) {
                 NavigationBar(containerColor = KidsColors.Surface) {
                     MobileTab.entries.forEach { tab ->
                         val icon = when (tab) {
@@ -330,14 +515,7 @@ fun MobileAppShell(
                         }
                         NavigationBarItem(
                             selected = currentTab == tab,
-                            onClick = {
-                                if (tab == MobileTab.PARENTS && parental.isKidLockActive) {
-                                    pendingTabAfterUnlock = MobileTab.PARENTS
-                                    showUnlockDialog = true
-                                } else {
-                                    currentTab = tab
-                                }
-                            },
+                            onClick = { onTabClick(tab) },
                             icon = { Icon(icon, contentDescription = tab.label) },
                             label = {
                                 Text(
@@ -351,6 +529,7 @@ fun MobileAppShell(
                     }
                 }
             }
+            }
         }
     ) { padding ->
         Row(
@@ -358,11 +537,18 @@ fun MobileAppShell(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (isLandscapeOrTablet) {
+            if (isLandscapeOrTablet && !fullscreenPlayer) {
                 NavigationRail(
                     containerColor = KidsColors.Surface,
                     modifier = Modifier.fillMaxHeight()
                 ) {
+                    // Celular deitado tem pouca altura: rótulo só no item ativo e rolagem,
+                    // para "Pais" nunca ficar escondido embaixo da tela
+                    val shortScreen = configuration.screenHeightDp < 480
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                     MobileTab.entries.forEach { tab ->
                         val icon = when (tab) {
                             MobileTab.FEED -> Icons.Rounded.Home
@@ -371,19 +557,33 @@ fun MobileAppShell(
                             MobileTab.HISTORY -> Icons.Rounded.History
                             MobileTab.PARENTS -> Icons.Rounded.Settings
                         }
-                        NavigationRailItem(
-                            selected = currentTab == tab,
-                            onClick = {
-                                if (tab == MobileTab.PARENTS && parental.isKidLockActive) {
-                                    pendingTabAfterUnlock = MobileTab.PARENTS
-                                    showUnlockDialog = true
-                                } else {
-                                    currentTab = tab
-                                }
-                            },
-                            icon = { Icon(icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, maxLines = 1, softWrap = false) }
-                        )
+                        if (shortScreen) {
+                            val selected = currentTab == tab
+                            IconButton(
+                                onClick = { onTabClick(tab) },
+                                modifier = Modifier
+                                    .padding(vertical = 2.dp)
+                                    .size(48.dp)
+                                    .background(
+                                        if (selected) KidsColors.PrimaryContainer else Color.Transparent,
+                                        RoundedCornerShape(16.dp)
+                                    )
+                            ) {
+                                Icon(
+                                    icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) Color.White else KidsColors.TextSecondary
+                                )
+                            }
+                        } else {
+                            NavigationRailItem(
+                                selected = currentTab == tab,
+                                onClick = { onTabClick(tab) },
+                                icon = { Icon(icon, contentDescription = tab.label) },
+                                label = { Text(tab.label, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
                     }
                 }
             }
@@ -393,264 +593,160 @@ fun MobileAppShell(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                if (isBusy) {
+                if (isBusy && !fullscreenPlayer) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
-                if (parental.forceTvListOnlyMode) {
-                    ForceTvBanner(
-                        hasExternalDisplay = externalDisplay != null,
-                        pairedTvUrl = parental.pairedTvBaseUrl,
-                        playingTitle = currentVideo?.title,
-                        onOpenMiracast = { showMirrorGuide = true }
-                    )
-                }
-
-                if (playingOnPhone && currentVideo != null && isLandscapeOrTablet) {
-                    // Wide / Landscape split-pane Watch Layout: Player on left, Queue + Content on right
-                    Row(
+                when {
+                    fullscreenPlayer -> Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .background(Color.Black)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1.25f)
-                                .fillMaxHeight()
-                                .background(KidsColors.Surface, RoundedCornerShape(12.dp))
-                        ) {
-                            MobileVideoPlayerBox(
-                                video = currentVideo!!,
-                                initialPositionMs = initialSeekPos,
-                                kidLockActive = parental.isKidLockActive,
-                                isFullscreen = false,
-                                onToggleFullscreen = { viewModel.setFullscreen(true) },
-                                onNextVideo = { viewModel.playNextInQueue() },
-                                onProgress = { pos, dur -> viewModel.onVideoProgress(currentVideo!!.id, pos, dur) },
-                                onEnded = { viewModel.playNextInQueue() },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                            )
-                            if (activeChannel != null) {
-                                ChannelZapperBar(
-                                    activeChannel = activeChannel,
-                                    resumedFromMs = initialSeekPos,
+                        moviePlayer(currentVideo!!, PlayerMode.FULLSCREEN, Modifier.fillMaxSize())
+                    }
+
+                    watchExpanded -> {
+                        val video = currentVideo!!
+                        MobileWatchPage(
+                            video = video,
+                            landscape = isLandscapeOrTablet,
+                            activeChannel = activeChannel,
+                            initialPositionMs = initialSeekPos,
+                            queue = activeQueue.ifEmpty { allVideos },
+                            rating = stats[video.id]?.rating ?: 0,
+                            onRate = { r -> viewModel.rateVideo(video.id, r) },
+                            onMinimize = { playerMinimized = true },
+                            onClose = { viewModel.closePlayer() },
+                            onSelectVideo = { next ->
+                                if (activeChannel != null) {
+                                    viewModel.tuneChannel(activeChannel, explicitVideo = next, explicitStartMs = 0L)
+                                } else {
+                                    viewModel.playVideo(next, activeQueue)
+                                }
+                            },
+                            onPreviousChannel = { viewModel.previousChannel() },
+                            onNextChannel = { viewModel.nextChannel() },
+                            onOpenDialpad = { showDialpadDialog = true },
+                            player = { m -> moviePlayer(video, PlayerMode.INLINE, m) }
+                        )
+                    }
+
+                    else -> {
+                        Box(modifier = Modifier.weight(1f)) {
+                        when (currentTab) {
+                            MobileTab.FEED -> {
+                                FeedTabContent(
+                                    videos = videos,
+                                    playlists = playlists,
+                                    canManage = canManage,
+                                    onPlay = { video -> expandPlayer(); viewModel.playVideo(video, videos) },
+                                    onAddToPlaylist = { plId, vidId -> viewModel.assignVideoToPlaylist(plId, vidId) },
+                                    onDelete = { vidId -> viewModel.deleteVideo(vidId) },
+                                    onAddFirstVideo = openAddVideos,
+                                    stats = stats,
+                                    onDownload = { viewModel.downloadVideo(it) },
+                                    onRemoveDownload = { viewModel.removeDownload(it) }
+                                )
+                            }
+
+                            MobileTab.CHANNELS -> {
+                                CableTvGuideContent(
+                                    channels = playlists,
+                                    activeChannelId = activeChannelId,
+                                    canManage = canManage,
+                                    onTuneChannel = { ch -> expandPlayer(); viewModel.tuneChannel(ch) },
+                                    onTuneProgram = { ch, vid ->
+                                        expandPlayer(); viewModel.tuneChannel(ch, explicitVideo = vid, explicitStartMs = 0L)
+                                    },
                                     onPreviousChannel = { viewModel.previousChannel() },
                                     onNextChannel = { viewModel.nextChannel() },
                                     onOpenDialpad = { showDialpadDialog = true },
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    onCreateChannel = { showCreateChannelDialog = true },
+                                    onEditChannel = { pl -> editingChannel = pl },
+                                    onMoveProgram = { plId, vidId, up -> viewModel.moveVideoInPlaylist(plId, vidId, up) },
+                                    onRemoveProgram = { plId, vidId -> viewModel.removeVideoFromPlaylist(plId, vidId) },
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = currentVideo!!.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+
+                            MobileTab.PLAYLISTS -> {
+                                PlaylistsTabContent(
+                                    playlists = playlists,
+                                    selectedPlaylistId = selectedPlaylistId,
+                                    canManage = canManage,
+                                    onSelectPlaylist = { selectedPlaylistId = it },
+                                    onTuneChannel = { pwv -> expandPlayer(); viewModel.tuneChannel(pwv) },
+                                    onPlayProgram = { pwv, vid ->
+                                        expandPlayer(); viewModel.tuneChannel(pwv, explicitVideo = vid, explicitStartMs = 0L)
+                                    },
+                                    onEditChannel = { pl -> editingChannel = pl },
+                                    onDeletePlaylist = { viewModel.deletePlaylist(it) },
+                                    onCreatePlaylist = { showCreateChannelDialog = true }
                                 )
-                                IconButton(onClick = { viewModel.closePlayer() }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Fechar player")
+                            }
+
+                            MobileTab.HISTORY -> {
+                                HistoryTabContent(
+                                    history = history,
+                                    canClear = canManage,
+                                    onPlay = { video -> expandPlayer(); viewModel.playVideo(video, allVideos) },
+                                    onClearHistory = { viewModel.clearHistory() }
+                                )
+                            }
+
+                            MobileTab.PARENTS -> {
+                                ParentArea(
+                                    viewModel = viewModel,
+                                    insights = insights,
+                                    ytSearch = ytSearch,
+                                    allVideos = allVideos,
+                                    playlists = playlists,
+                                    section = parentSection,
+                                    onSectionChange = { parentSection = it },
+                                    onPickLocalVideos = { plId -> onPickLocalVideos(null, plId) }
+                                ) {
+                                ParentsTabContent(
+                                    hasPin = parental.hasPinConfigured,
+                                    isKidLockActive = parental.isKidLockActive,
+                                    forceTvListOnly = parental.forceTvListOnlyMode,
+                                    hasExternalDisplay = externalDisplay != null,
+                                    pairedTvUrl = parental.pairedTvBaseUrl,
+                                    storage = storage,
+                                    isDeviceOwner = KioskLockController.isDeviceOwner(context),
+                                    onOpenAddVideo = { parentSection = ParentSection.ADD },
+                                    onOpenCreatePlaylist = { showCreateChannelDialog = true },
+                                    onConfigurePin = { showSetupPinDialog = true },
+                                    onActivateKidLock = { activity?.let { viewModel.activateKidLock(it) } },
+                                    onToggleForceTvOnly = { on -> if (on) viewModel.enableTvMode() else requestDisableTvMode() },
+                                    onOpenMiracast = openTvPicker,
+                                    onOpenPairTv = { showPairTvDialog = true },
+                                    onUnpairTv = { viewModel.unpairTv() },
+                                    onAdjustQuotaMb = { viewModel.updateStorageQuotaMb(it) }
+                                )
                                 }
                             }
                         }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        ) {
-                            val queue = activeQueue.ifEmpty { allVideos }
-                            Text(
-                                text = if (activeChannel != null) "Programação do canal" else "Próximos vídeos",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = KidsColors.Primary,
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            )
-                            LazyColumn(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(queue, key = { it.id }) { item ->
-                                    FeedVideoCard(
-                                        video = item,
-                                        playlists = playlists,
-                                        canManage = false,
-                                        onPlay = {
-                                            if (activeChannel != null) {
-                                                viewModel.tuneChannel(activeChannel, explicitVideo = item, explicitStartMs = 0L)
-                                            } else {
-                                                viewModel.playVideo(item, activeQueue)
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if (playingOnPhone && currentVideo != null) {
-                    MobileWatchSection(
-                        video = currentVideo!!,
-                        initialPositionMs = initialSeekPos,
-                        activeChannel = activeChannel,
-                        queue = activeQueue.ifEmpty { allVideos },
-                        kidLockActive = parental.isKidLockActive,
-                        onClose = { viewModel.closePlayer() },
-                        onSelectVideo = { next ->
-                            if (activeChannel != null) {
-                                viewModel.tuneChannel(activeChannel, explicitVideo = next, explicitStartMs = 0L)
-                            } else {
-                                viewModel.playVideo(next, activeQueue)
-                            }
-                        },
-                        onPreviousChannel = { viewModel.previousChannel() },
-                        onNextChannel = { viewModel.nextChannel() },
-                        onOpenDialpad = { showDialpadDialog = true },
-                        onToggleFullscreen = { viewModel.setFullscreen(true) },
-                        onNextVideo = { viewModel.playNextInQueue() },
-                        onProgress = { pos, dur -> viewModel.onVideoProgress(currentVideo!!.id, pos, dur) }
-                    )
-                } else if (parental.forceTvListOnlyMode && externalDisplay != null && activeQueue.isNotEmpty()) {
-                    Column(modifier = Modifier.padding(top = 8.dp)) {
-                        if (activeChannel != null) {
-                            ChannelZapperBar(
-                                activeChannel = activeChannel,
-                                resumedFromMs = initialSeekPos,
-                                onPreviousChannel = { viewModel.previousChannel() },
-                                onNextChannel = { viewModel.nextChannel() },
-                                onOpenDialpad = { showDialpadDialog = true },
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                            )
-                        }
-                        Text(
-                            text = "Próximos na TV",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(activeQueue, key = { it.id }) { item ->
-                                HorizontalVideoCard(
-                                    video = item,
-                                    isSelected = currentVideo?.id == item.id,
-                                    onClick = {
-                                        if (activeChannel != null) {
-                                            viewModel.tuneChannel(activeChannel, explicitVideo = item, explicitStartMs = 0L)
-                                        } else {
-                                            viewModel.playVideo(item, activeQueue)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f)) {
-                    when (currentTab) {
-                        MobileTab.FEED -> {
-                            FeedTabContent(
-                                videos = videos,
-                                playlists = playlists,
-                                canManage = !parental.isKidLockActive,
-                                onPlay = { video -> viewModel.playVideo(video, videos) },
-                                onAddToPlaylist = { plId, vidId -> viewModel.assignVideoToPlaylist(plId, vidId) },
-                                onDelete = { vidId -> viewModel.deleteVideo(vidId) },
-                                onAddFirstVideo = { showAddDialog = true }
-                            )
                         }
 
-                        MobileTab.CHANNELS -> {
-                            CableTvGuideContent(
-                                channels = playlists,
-                                activeChannelId = activeChannelId,
-                                canManage = !parental.isKidLockActive,
-                                onTuneChannel = { ch -> viewModel.tuneChannel(ch) },
-                                onTuneProgram = { ch, vid ->
-                                    viewModel.tuneChannel(ch, explicitVideo = vid, explicitStartMs = 0L)
-                                },
-                                onPreviousChannel = { viewModel.previousChannel() },
-                                onNextChannel = { viewModel.nextChannel() },
-                                onOpenDialpad = { showDialpadDialog = true },
-                                onCreateChannel = { showCreateChannelDialog = true },
-                                onEditChannel = { pl -> editingChannel = pl },
-                                onMoveProgram = { plId, vidId, up -> viewModel.moveVideoInPlaylist(plId, vidId, up) },
-                                onRemoveProgram = { plId, vidId -> viewModel.removeVideoFromPlaylist(plId, vidId) },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        MobileTab.PLAYLISTS -> {
-                            PlaylistsTabContent(
-                                playlists = playlists,
-                                selectedPlaylistId = selectedPlaylistId,
-                                canManage = !parental.isKidLockActive,
-                                onSelectPlaylist = { selectedPlaylistId = it },
-                                onTuneChannel = { pwv -> viewModel.tuneChannel(pwv) },
-                                onPlayProgram = { pwv, vid ->
-                                    viewModel.tuneChannel(pwv, explicitVideo = vid, explicitStartMs = 0L)
-                                },
-                                onEditChannel = { pl -> editingChannel = pl },
-                                onDeletePlaylist = { viewModel.deletePlaylist(it) },
-                                onCreatePlaylist = { showCreateChannelDialog = true }
-                            )
-                        }
-
-                        MobileTab.HISTORY -> {
-                            HistoryTabContent(
-                                history = history,
-                                canClear = !parental.isKidLockActive,
-                                onPlay = { video -> viewModel.playVideo(video, allVideos) },
-                                onClearHistory = { viewModel.clearHistory() }
-                            )
-                        }
-
-                        MobileTab.PARENTS -> {
-                            ParentsTabContent(
-                                hasPin = parental.hasPinConfigured,
-                                isKidLockActive = parental.isKidLockActive,
-                                forceTvListOnly = parental.forceTvListOnlyMode,
-                                hasExternalDisplay = externalDisplay != null,
-                                pairedTvUrl = parental.pairedTvBaseUrl,
-                                storage = storage,
-                                isDeviceOwner = KioskLockController.isDeviceOwner(context),
-                                onOpenAddVideo = { showAddDialog = true },
-                                onOpenCreatePlaylist = { showCreateChannelDialog = true },
-                                onConfigurePin = { showSetupPinDialog = true },
-                                onActivateKidLock = { activity?.let { viewModel.activateKidLock(it) } },
-                                onToggleForceTvOnly = { viewModel.setForceTvListOnlyMode(it) },
-                                onOpenMiracast = { showMirrorGuide = true },
-                                onOpenPairTv = { showPairTvDialog = true },
-                                onUnpairTv = { viewModel.unpairTv() },
-                                onAdjustQuotaMb = { viewModel.updateStorageQuotaMb(it) }
+                        if (playingOnPhone && playerMinimized) {
+                            val video = currentVideo!!
+                            MiniPlayerBar(
+                                video = video,
+                                isPlaying = playerPlaying,
+                                progress = playbackProgress,
+                                onExpand = { playerMinimized = false },
+                                onTogglePlay = { viewModel.togglePlayerPlayback() },
+                                onClose = { viewModel.closePlayer() },
+                                player = { m -> moviePlayer(video, PlayerMode.MINI, m) }
                             )
                         }
                     }
-                }
                 }
             }
         }
     }
 
-    if (showAddDialog) {
-        AddVideoDialog(
-            playlists = playlists,
-            storageSnapshot = storage,
-            onDismiss = { showAddDialog = false },
-            onAddYouTube = { url, title, plId -> viewModel.addYouTubeVideo(url, title, plId) },
-            onPickLocalVideos = { title, plId -> onPickLocalVideos(title, plId) }
-        )
     }
 
     if (showCreateChannelDialog) {
@@ -695,13 +791,37 @@ fun MobileAppShell(
             requireCurrentPin = parental.hasPinConfigured,
             title = if (parental.hasPinConfigured) "Alterar senha dos pais" else "Criar senha dos pais",
             subtitle = "Essa senha protege as configurações e impede que a criança saia da trava de tela.",
-            onDismiss = { showSetupPinDialog = false },
+            onDismiss = { showSetupPinDialog = false; enterParentsAfterSetup = false },
             onConfirmSetup = { pin ->
                 val ok = viewModel.setupParentPin(pin)
-                if (ok) showSetupPinDialog = false
+                if (ok) {
+                    showSetupPinDialog = false
+                    if (enterParentsAfterSetup) {
+                        viewModel.unlockParentAfterSetup()
+                        currentTab = MobileTab.PARENTS
+                    }
+                    enterParentsAfterSetup = false
+                }
                 ok
             },
             onVerifyPin = { viewModel.verifyParentPin(it) }
+        )
+    }
+
+    if (showParentPinDialog) {
+        PinDialog(
+            isFirstTimeSetup = false,
+            title = "Área dos pais",
+            subtitle = "Digite a senha dos pais para buscar vídeos, baixar e ver o que a criança gostou.",
+            onDismiss = { showParentPinDialog = false },
+            onVerifyPin = { pin ->
+                val ok = viewModel.unlockParent(pin)
+                if (ok) {
+                    showParentPinDialog = false
+                    currentTab = MobileTab.PARENTS
+                }
+                ok
+            }
         )
     }
 
@@ -724,6 +844,54 @@ fun MobileAppShell(
         )
     }
 
+    if (showTvRemote && parental.forceTvListOnlyMode) {
+        TvRemoteSheet(
+            hasExternalDisplay = externalDisplay != null,
+            tvName = externalDisplay?.name,
+            pairedTvUrl = parental.pairedTvBaseUrl,
+            playing = currentVideo,
+            isPlaying = playerPlaying,
+            progress = playbackProgress,
+            onDismiss = { showTvRemote = false },
+            onConnect = { showTvRemote = false; connectTv() },
+            onTogglePlay = { viewModel.togglePlayerPlayback() },
+            onNext = { viewModel.playNextInQueue() },
+            onStop = { viewModel.closePlayer() },
+            onExitTvMode = {
+                showTvRemote = false
+                requestDisableTvMode()
+            }
+        )
+    }
+
+    if (showExitTvPin) {
+        PinDialog(
+            isFirstTimeSetup = false,
+            title = "Desligar modo TV",
+            subtitle = "Digite a senha dos pais. O vídeo volta a tocar no celular e, se a TV ainda estiver espelhando, abrimos o Smart View para desconectar.",
+            onDismiss = { showExitTvPin = false },
+            onVerifyPin = { pin ->
+                val ok = viewModel.disableTvModeWithPin(pin)
+                if (ok) showExitTvPin = false
+                ok
+            }
+        )
+    }
+
+    if (showMiracastPin) {
+        PinDialog(
+            isFirstTimeSetup = false,
+            title = "Conectar a TV",
+            subtitle = "A tela está travada. Digite a senha dos pais para abrir a lista de TVs; a trava volta sozinha ao retornar ao KidTube.",
+            onDismiss = { showMiracastPin = false },
+            onVerifyPin = { pin ->
+                val ok = activity?.let { viewModel.openMiracastWithPin(it, pin) } ?: false
+                if (ok) showMiracastPin = false
+                ok
+            }
+        )
+    }
+
     if (showPairTvDialog) {
         PairTvDialog(
             discoveredTvs = discoveredTvs.map { it.name to it.baseUrl },
@@ -736,236 +904,857 @@ fun MobileAppShell(
     }
 
     if (showMirrorGuide) {
-        ScreenMirrorDialog(
+        TvModeSheet(
             onDismiss = { showMirrorGuide = false },
             settingsUnavailable = mirrorSettingsUnavailable,
-            onOpenPhoneSettings = {
-                mirrorSettingsUnavailable = !viewModel.openMiracastSettings()
-            }
+            tvModeOn = parental.forceTvListOnlyMode,
+            connected = externalDisplay != null,
+            tvName = externalDisplay?.name,
+            lastTvName = lastTvName,
+            connectionLost = tvLost,
+            kidLockActive = parental.isKidLockActive,
+            onEnableTvMode = { viewModel.enableTvMode() },
+            onDisableTvMode = { showMirrorGuide = false; requestDisableTvMode() },
+            onConnect = { showMirrorGuide = false; connectTv() }
         )
     }
 }
 
-@Composable
-private fun MobileVideoPlayerBox(
-    video: VideoEntity,
-    initialPositionMs: Long,
-    kidLockActive: Boolean,
-    isFullscreen: Boolean,
-    onToggleFullscreen: () -> Unit,
-    onNextVideo: () -> Unit,
-    onProgress: (Long, Long) -> Unit,
-    onEnded: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (video.sourceType == VideoSourceType.YOUTUBE && !video.youtubeId.isNullOrBlank()) {
-        YouTubePlayerView(
-            youtubeId = video.youtubeId,
-            initialPositionMs = initialPositionMs,
-            kidLockActive = kidLockActive,
-            isFullscreen = isFullscreen,
-            onToggleFullscreen = onToggleFullscreen,
-            onNextVideo = onNextVideo,
-            onProgress = onProgress,
-            onEnded = onEnded,
-            modifier = modifier
-        )
-    } else if (!video.localFilePath.isNullOrBlank()) {
-        LocalVideoPlayerView(
-            filePath = video.localFilePath,
-            initialPositionMs = initialPositionMs,
-            isFullscreen = isFullscreen,
-            onToggleFullscreen = onToggleFullscreen,
-            onProgress = onProgress,
-            onEnded = onEnded,
-            modifier = modifier
-        )
-    }
-}
+/** Onde o player único está sendo mostrado. */
+private enum class PlayerMode { INLINE, MINI, FULLSCREEN }
 
+/**
+ * Página do vídeo (como no YouTube): player fixo e, embaixo, uma rolagem só com título,
+ * ações e a fila. Deitado/tablet: player à esquerda e fila à direita.
+ */
 @Composable
-private fun MobileWatchSection(
+private fun MobileWatchPage(
     video: VideoEntity,
-    initialPositionMs: Long,
+    landscape: Boolean,
     activeChannel: PlaylistWithVideos?,
+    initialPositionMs: Long,
     queue: List<VideoEntity>,
-    kidLockActive: Boolean,
+    rating: Int,
+    onRate: (Int) -> Unit,
+    onMinimize: () -> Unit,
     onClose: () -> Unit,
     onSelectVideo: (VideoEntity) -> Unit,
     onPreviousChannel: () -> Unit,
     onNextChannel: () -> Unit,
     onOpenDialpad: () -> Unit,
-    onToggleFullscreen: () -> Unit,
-    onNextVideo: () -> Unit,
-    onProgress: (Long, Long) -> Unit
+    player: @Composable (Modifier) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(KidsColors.Surface)
-    ) {
-        MobileVideoPlayerBox(
-            video = video,
-            initialPositionMs = initialPositionMs,
-            kidLockActive = kidLockActive,
-            isFullscreen = false,
-            onToggleFullscreen = onToggleFullscreen,
-            onNextVideo = onNextVideo,
-            onProgress = onProgress,
-            onEnded = onNextVideo,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-        )
-
+    val info: @Composable () -> Unit = {
+        WatchInfoRow(video = video, rating = rating, onRate = onRate, onMinimize = onMinimize, onClose = onClose)
+    }
+    val queueItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         if (activeChannel != null) {
-            ChannelZapperBar(
-                activeChannel = activeChannel,
-                resumedFromMs = initialPositionMs,
-                onPreviousChannel = onPreviousChannel,
-                onNextChannel = onNextChannel,
-                onOpenDialpad = onOpenDialpad,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            item(key = "zapper") {
+                ChannelZapperBar(
+                    activeChannel = activeChannel,
+                    resumedFromMs = initialPositionMs,
+                    onPreviousChannel = onPreviousChannel,
+                    onNextChannel = onNextChannel,
+                    onOpenDialpad = onOpenDialpad,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+        if (queue.isNotEmpty()) {
+            item(key = "queue-title") {
+                Text(
+                    text = if (activeChannel != null) "Programação do canal" else "A seguir",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = KidsColors.Primary,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)
+                )
+            }
+            itemsIndexed(queue, key = { _, it -> "q-${it.id}" }) { index, item ->
+                WatchQueueRow(
+                    video = item,
+                    number = index + 1,
+                    isCurrent = item.id == video.id,
+                    onClick = { onSelectVideo(item) }
+                )
+            }
+        }
+    }
+
+    if (landscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1.4f)
+                    .fillMaxHeight()
+                    .background(KidsColors.Surface, RoundedCornerShape(12.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    player(Modifier.fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
+                }
+                info()
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                content = queueItems
             )
         }
+    } else {
+        Column(modifier = Modifier.fillMaxSize().background(KidsColors.Background)) {
+            player(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                item(key = "info") { info() }
+                queueItems()
+            }
+        }
+    }
+}
 
+@Composable
+private fun WatchInfoRow(
+    video: VideoEntity,
+    rating: Int,
+    onRate: (Int) -> Unit,
+    onMinimize: () -> Unit,
+    onClose: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = video.channelOrAuthor ?: "KidTube",
+                style = MaterialTheme.typography.bodySmall,
+                color = KidsColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        RatingButtons(
+            rating = rating,
+            onLike = { onRate(1) },
+            onDislike = { onRate(-1) },
+            buttonSize = 44.dp
+        )
+        IconButton(onClick = onMinimize, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.ExpandMore, contentDescription = "Minimizar player")
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Fechar player")
+        }
+    }
+}
+
+@Composable
+private fun WatchQueueRow(
+    video: VideoEntity,
+    number: Int,
+    isCurrent: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isCurrent) KidsColors.PrimaryContainer.copy(alpha = 0.45f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(132.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp))
+        ) {
+            VideoThumbnail(video = video, showLabel = false, modifier = Modifier.fillMaxSize())
+            Surface(
+                color = if (isCurrent) KidsColors.Primary else Color.Black.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(bottomEnd = 8.dp),
+                modifier = Modifier.align(Alignment.TopStart)
+            ) {
+                Text(
+                    text = if (isCurrent) "Tocando" else "$number",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = video.channelOrAuthor ?: "KidTube",
+                style = MaterialTheme.typography.bodySmall,
+                color = KidsColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Player encolhido acima da navegação, enquanto a criança/os pais olham outra aba. */
+@Composable
+private fun MiniPlayerBar(
+    video: VideoEntity,
+    isPlaying: Boolean,
+    progress: Pair<Long, Long>,
+    onExpand: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onClose: () -> Unit,
+    player: @Composable (Modifier) -> Unit
+) {
+    Surface(color = KidsColors.Surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column {
+        PlaybackLine(progress)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .clickable(onClick = onExpand)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .width(112.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black)
+            ) {
+                player(Modifier.fillMaxSize())
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = video.channelOrAuthor ?: "KidTube",
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = KidsColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onClose) {
+            IconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (isPlaying) "Pausar" else "Tocar"
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "Fechar player")
             }
         }
+        }
+    }
+}
 
-        if (queue.isNotEmpty()) {
-            Text(
-                text = if (activeChannel != null) "Programação do canal" else "Mais vídeos para assistir",
-                style = MaterialTheme.typography.labelMedium,
-                color = KidsColors.Primary,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+/** Linha fina de progresso (só leitura) no topo das barras "tocando". */
+@Composable
+private fun PlaybackLine(progress: Pair<Long, Long>) {
+    val (pos, dur) = progress
+    val fraction = if (dur > 0L) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(KidsColors.Border)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction)
+                .fillMaxHeight()
+                .background(KidsColors.Primary)
+        )
+    }
+}
+
+/**
+ * Modo Só TV: barra "tocando na TV" embaixo, acima da navegação (mesmo lugar do mini-player).
+ * Tocar nela abre o controle completo; tocar/pausar e próximo ficam à mão na própria barra.
+ */
+@Composable
+private fun NowOnTvBar(
+    connectionLost: Boolean,
+    lastTvName: String?,
+    reconnectCountdown: Int,
+    kidLockActive: Boolean,
+    hasExternalDisplay: Boolean,
+    tvName: String?,
+    pairedTvUrl: String?,
+    playing: VideoEntity?,
+    isPlaying: Boolean,
+    progress: Pair<Long, Long>,
+    onOpenRemote: () -> Unit,
+    onConnect: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit
+) {
+    val pairedOnly = !hasExternalDisplay && !pairedTvUrl.isNullOrBlank()
+    val disconnected = !hasExternalDisplay && !pairedOnly
+    Surface(color = KidsColors.Surface, tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            if (hasExternalDisplay && playing != null) PlaybackLine(progress)
+            else Box(Modifier.fillMaxWidth().height(1.dp).background(KidsColors.Border))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clickable(onClick = onOpenRemote)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(queue, key = { it.id }) { item ->
-                    HorizontalVideoCard(
-                        video = item,
-                        isSelected = item.id == video.id,
-                        onClick = { onSelectVideo(item) }
+                // Miniatura do que toca, com selo de TV; sem vídeo, só o ícone
+                Box(
+                    modifier = Modifier
+                        .width(88.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (disconnected) Color(0xFF422006) else KidsColors.PrimaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (hasExternalDisplay && playing != null) {
+                        VideoThumbnail(video = playing, showLabel = false, modifier = Modifier.fillMaxSize())
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(topStart = 6.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                        ) {
+                            Icon(
+                                Icons.Rounded.CastConnected,
+                                contentDescription = null,
+                                tint = KidsColors.Primary,
+                                modifier = Modifier.padding(3.dp).size(14.dp)
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = when {
+                                disconnected -> Icons.Rounded.Cast
+                                else -> Icons.Rounded.CastConnected
+                            },
+                            contentDescription = null,
+                            tint = if (disconnected) KidsColors.Warning else KidsColors.Primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            hasExternalDisplay && playing != null -> playing.title
+                            hasExternalDisplay -> "TV conectada"
+                            pairedOnly -> "Android TV pareada"
+                            connectionLost -> "A TV desconectou"
+                            else -> "Nenhuma TV conectada"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = when {
+                            hasExternalDisplay && playing != null -> "Na TV · ${tvName ?: "tela sem fio"}"
+                            hasExternalDisplay -> "${tvName ?: "Tela sem fio"} · escolha um vídeo"
+                            pairedOnly -> "Toque um vídeo para enviar à TV"
+                            connectionLost && kidLockActive -> "Peça a um adulto para reconectar"
+                            connectionLost && reconnectCountdown > 0 ->
+                                "Reconectando à ${lastTvName ?: "TV"} em $reconnectCountdown s…"
+                            connectionLost -> "Toque em Reconectar e escolha ${lastTvName ?: "a TV"}"
+                            else -> "Modo TV: o vídeo só aparece na TV"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (disconnected) KidsColors.Warning else KidsColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                when {
+                    hasExternalDisplay && playing != null -> {
+                        IconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "Pausar na TV" else "Tocar na TV"
+                            )
+                        }
+                        IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "Próximo vídeo na TV")
+                        }
+                    }
+                    disconnected -> {
+                        FilledTonalButton(onClick = onConnect, modifier = Modifier.heightIn(min = 44.dp)) {
+                            Text(if (connectionLost) "Reconectar" else "Escolher TV")
+                        }
+                    }
+                    else -> {
+                        Icon(
+                            Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Abrir controle da TV",
+                            tint = KidsColors.TextSecondary,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** Controle completo da TV: o que toca, tempo, tocar/pausar, próximo, parar, trocar e sair. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ForceTvBanner(
+private fun TvRemoteSheet(
     hasExternalDisplay: Boolean,
+    tvName: String?,
     pairedTvUrl: String?,
-    playingTitle: String?,
-    onOpenMiracast: () -> Unit
+    playing: VideoEntity?,
+    isPlaying: Boolean,
+    progress: Pair<Long, Long>,
+    onDismiss: () -> Unit,
+    onConnect: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onStop: () -> Unit,
+    onExitTvMode: () -> Unit
 ) {
-    val active = hasExternalDisplay || !pairedTvUrl.isNullOrBlank()
-    Surface(
-        color = if (active) KidsColors.PrimaryContainer else Color(0xFF422006),
-        modifier = Modifier.fillMaxWidth()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = KidsColors.Surface
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = when {
-                        hasExternalDisplay -> "Assistindo na TV (Miracast)"
-                        !pairedTvUrl.isNullOrBlank() -> "Modo Controle TV ativo"
-                        else -> "Modo Só TV ativo (vídeo bloqueado no celular)"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (hasExternalDisplay) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+                    contentDescription = null,
+                    tint = if (hasExternalDisplay) KidsColors.Primary else KidsColors.Warning
                 )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Controle da TV", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = when {
+                            hasExternalDisplay -> "Conectado a ${tvName ?: "tela sem fio"}"
+                            !pairedTvUrl.isNullOrBlank() -> "Android TV pareada pela rede"
+                            else -> "Nenhuma TV conectada"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = KidsColors.TextSecondary
+                    )
+                }
+            }
+
+            if (hasExternalDisplay && playing != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    VideoThumbnail(video = playing, showLabel = false, modifier = Modifier.fillMaxSize())
+                }
+                Column {
+                    Text(playing.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        playing.channelOrAuthor ?: "KidTube",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = KidsColors.TextSecondary
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val (pos, dur) = progress
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50))) { PlaybackLine(progress) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(Formatters.formatDuration(pos), style = MaterialTheme.typography.labelSmall, color = KidsColors.TextSecondary)
+                        Text(if (dur > 0L) Formatters.formatDuration(dur) else "--:--", style = MaterialTheme.typography.labelSmall, color = KidsColors.TextSecondary)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalIconButton(onClick = onStop, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Rounded.Stop, contentDescription = "Parar")
+                    }
+                    FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(72.dp)) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pausar" else "Tocar",
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                    FilledTonalIconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "Próximo")
+                    }
+                }
+            } else {
                 Text(
-                    text = when {
-                        hasExternalDisplay && playingTitle != null -> "Tocando agora: $playingTitle — escolha outro na lista abaixo."
-                        hasExternalDisplay -> "Toque em um vídeo ou canal abaixo para reproduzir apenas na TV."
-                        !pairedTvUrl.isNullOrBlank() -> "Toque em um vídeo para enviar para a Android TV."
-                        else -> "Conecte uma TV compatível com espelhamento sem fio ou pareie com a Android TV."
+                    text = if (hasExternalDisplay || !pairedTvUrl.isNullOrBlank()) {
+                        "Escolha um vídeo ou canal na lista para tocar na TV."
+                    } else {
+                        "No modo Só TV o vídeo e o som vão só para a TV. Conecte uma TV com espelhamento sem fio (Smart View / Miracast)."
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f)
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = KidsColors.TextSecondary
                 )
             }
-            if (!hasExternalDisplay) {
-                TextButton(onClick = onOpenMiracast) {
-                    Text("Conectar TV", color = KidsColors.Primary)
-                }
+
+            HorizontalDivider(color = KidsColors.Border)
+            OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Rounded.Cast, contentDescription = null, tint = KidsColors.TextPrimary)
+                Spacer(Modifier.width(8.dp))
+                Text(if (hasExternalDisplay) "Trocar de TV" else "Escolher TV", color = KidsColors.TextPrimary)
+            }
+            TextButton(onClick = onExitTvMode, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp), tint = KidsColors.Warning)
+                Spacer(Modifier.width(8.dp))
+                Text("Desligar modo TV (senha dos pais)", color = KidsColors.Warning)
             }
         }
     }
 }
 
+/** Selo pequeno de estado no topo (Modo TV, Travado). */
 @Composable
-private fun ScreenMirrorDialog(
+private fun StatusChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    warning: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val tint = if (warning) KidsColors.Warning else KidsColors.Primary
+    Surface(
+        onClick = onClick,
+        color = tint.copy(alpha = 0.16f),
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier
+            .heightIn(min = 32.dp)
+            .semantics { this.contentDescription = contentDescription }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = tint)
+        }
+    }
+}
+
+/** Menu ⋮ "Mais opções": TV (Miracast) e Travar tela, cada um com o estado atual. */
+@Composable
+private fun MoreOptionsMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    tvModeOn: Boolean,
+    tvConnected: Boolean,
+    tvName: String?,
+    kidLockActive: Boolean,
+    onOpenTv: () -> Unit,
+    onToggleLock: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = KidsColors.Surface
+    ) {
+        MenuOption(
+            icon = if (tvConnected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+            iconTint = when {
+                tvModeOn && tvConnected -> KidsColors.Primary
+                tvModeOn -> KidsColors.Warning
+                else -> KidsColors.TextPrimary
+            },
+            title = "Assistir na TV",
+            subtitle = when {
+                tvModeOn && tvConnected -> "Modo TV ligado · ${tvName ?: "conectado"}"
+                tvModeOn -> "Modo TV ligado · sem TV conectada"
+                tvConnected -> "Espelhando em ${tvName ?: "uma TV"} · modo TV desligado"
+                else -> "Desligado · Miracast / Smart View"
+            },
+            onClick = onOpenTv
+        )
+        HorizontalDivider(color = KidsColors.Border)
+        MenuOption(
+            icon = if (kidLockActive) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+            iconTint = if (kidLockActive) KidsColors.Warning else KidsColors.TextPrimary,
+            title = if (kidLockActive) "Destravar tela" else "Travar tela",
+            subtitle = if (kidLockActive) {
+                "Travada: só sai do app com a senha dos pais"
+            } else {
+                "Não deixa sair do app até digitar a senha dos pais"
+            },
+            onClick = onToggleLock
+        )
+    }
+}
+
+@Composable
+private fun MenuOption(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        leadingIcon = { Icon(icon, contentDescription = null, tint = iconTint) },
+        text = {
+            Column(Modifier.padding(vertical = 6.dp).widthIn(max = 260.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = KidsColors.TextSecondary)
+            }
+        },
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 56.dp)
+    )
+}
+
+/**
+ * "Assistir na TV": mostra se há TV conectada, liga/desliga o Modo TV num interruptor bem
+ * visível (desligar pede a senha) e explica, passo a passo, como conectar pelo espelhamento.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TvModeSheet(
     onDismiss: () -> Unit,
     settingsUnavailable: Boolean,
-    onOpenPhoneSettings: () -> Unit
+    tvModeOn: Boolean,
+    connected: Boolean,
+    tvName: String?,
+    lastTvName: String?,
+    connectionLost: Boolean,
+    kidLockActive: Boolean,
+    onEnableTvMode: () -> Unit,
+    onDisableTvMode: () -> Unit,
+    onConnect: () -> Unit
 ) {
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Espelhar na TV") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("1. Na TV ou no receptor, ative o espelhamento de tela (Miracast / Screen Mirroring).")
-                Text("2. Ative o Wi-Fi do celular e mantenha a TV por perto.")
-                Text("3. Toque em “Abrir espelhamento do celular” e selecione sua TV.")
-                Text("Se abrirem as configurações gerais, procure por Smart View, Transmitir, Tela sem fio ou Espelhamento. Você também pode procurar esses atalhos no painel rápido do celular.")
-                Text(
-                    "Os nomes e a compatibilidade variam conforme os aparelhos. Google Cast e Miracast são tecnologias diferentes; abrir as configurações não garante que a TV seja compatível.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = KidsColors.Surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Assistir na TV", style = MaterialTheme.typography.titleLarge)
+
+            // 1) Situação agora
+            val (statusIcon, statusColor, statusTitle, statusText) = when {
+                connected -> TvStatus(
+                    Icons.Rounded.CheckCircle, KidsColors.Secondary,
+                    "Conectado a ${tvName ?: "uma TV"}",
+                    if (tvModeOn) "O vídeo e o som estão indo só para a TV." else "A TV está espelhando a tela inteira do celular. Ligue o Modo TV para o vídeo ir só para a TV."
                 )
-                if (settingsUnavailable) {
-                    Text(
-                        "Não foi possível abrir as configurações automaticamente. Abra o painel rápido ou as configurações do celular e procure a opção de espelhamento.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                connectionLost -> TvStatus(
+                    Icons.Rounded.WarningAmber, KidsColors.Warning,
+                    "A TV desconectou",
+                    if (kidLockActive) "Peça a um adulto para reconectar (pede a senha)." else "Vamos tentar reconectar à ${lastTvName ?: "última TV"}. Toque em “Reconectar” e escolha a TV na lista."
+                )
+                else -> TvStatus(
+                    Icons.Rounded.Cast, KidsColors.TextSecondary,
+                    "Nenhuma TV conectada",
+                    if (tvModeOn) "Com o Modo TV ligado nada toca no celular: conecte uma TV para assistir." else "Conecte uma TV para assistir na tela grande."
+                )
+            }
+            Surface(
+                color = statusColor.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(statusTitle, style = MaterialTheme.typography.titleSmall, color = KidsColors.TextPrimary)
+                        Text(statusText, style = MaterialTheme.typography.bodySmall, color = KidsColors.TextSecondary)
+                    }
+                }
+            }
+
+            // 2) Interruptor do Modo TV
+            Surface(
+                color = KidsColors.Background,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, if (tvModeOn) KidsColors.Primary else KidsColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { if (tvModeOn) onDisableTvMode() else onEnableTvMode() }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (tvModeOn) "Modo TV: LIGADO" else "Modo TV: desligado",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (tvModeOn) KidsColors.Primary else KidsColors.TextPrimary
+                        )
+                        Text(
+                            if (tvModeOn) {
+                                "Vídeo e som só na TV; o celular vira controle. Para desligar, toque aqui (pede a senha dos pais)."
+                            } else {
+                                "Ligue para o vídeo e o som irem só para a TV e o celular virar controle remoto."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KidsColors.TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = tvModeOn,
+                        onCheckedChange = { on -> if (on) onEnableTvMode() else onDisableTvMode() }
                     )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onOpenPhoneSettings) {
-                Text("Abrir espelhamento do celular")
+
+            // 3) Ação principal
+            Button(
+                onClick = onConnect,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) {
+                Icon(Icons.Rounded.Cast, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        connected -> "Trocar de TV"
+                        connectionLost && lastTvName != null -> "Reconectar à $lastTvName"
+                        else -> "Escolher TV"
+                    } + if (kidLockActive) " (senha)" else ""
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Fechar") }
+            if (tvModeOn) {
+                OutlinedButton(
+                    onClick = onDisableTvMode,
+                    border = BorderStroke(1.dp, KidsColors.Warning),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = KidsColors.Warning, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (connected) "Desligar modo TV e desconectar" else "Desligar modo TV",
+                        color = KidsColors.Warning
+                    )
+                }
+            }
+
+            // 4) Passo a passo
+            Text("Como conectar", style = MaterialTheme.typography.titleSmall)
+            TvStep(Icons.Rounded.Tv, "1. Ligue a TV",
+                "Smart TV, Roku, Fire TV ou adaptador com Espelhamento de tela (Miracast). Na Roku: Configurações › Sistema › Espelhamento de tela › Sempre permitir.")
+            TvStep(Icons.Rounded.Wifi, "2. Wi-Fi ligado e TV por perto",
+                "O celular conecta direto na TV; deixe o Wi-Fi do celular ligado.")
+            TvStep(Icons.Rounded.Cast, "3. Toque em “Escolher TV”",
+                "Na lista do Smart View, toque em ${lastTvName ?: "sua TV"}. Se a TV perguntar, aceite no controle dela.")
+            TvStep(Icons.Rounded.CheckCircle, "4. Pronto",
+                "Volte ao KidTube. A barra embaixo mostra o que toca na TV, com pausar e próximo.")
+
+            // 5) Avisos
+            Surface(
+                color = KidsColors.Warning.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = KidsColors.Warning, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Importante", style = MaterialTheme.typography.titleSmall, color = KidsColors.Warning)
+                    }
+                    Text("• Com o Modo TV ligado, o vídeo NUNCA aparece no celular. Sem TV conectada, nada toca.", style = MaterialTheme.typography.bodySmall)
+                    Text("• Se a conexão cair, o KidTube abre a lista de TVs para reconectar à última TV.", style = MaterialTheme.typography.bodySmall)
+                    Text("• Para parar de vez: “Desligar modo TV” (senha dos pais) e toque em Desconectar no Smart View.", style = MaterialTheme.typography.bodySmall)
+                    Text("• Chromecast/Google Cast é outra tecnologia e não aparece nesta lista.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (settingsUnavailable) {
+                Text(
+                    "Não foi possível abrir a lista de TVs. Abra o painel rápido do celular e toque em Smart View, Transmitir ou Tela sem fio.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
-    )
+    }
+}
+
+private data class TvStatus(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val color: Color,
+    val title: String,
+    val text: String
+)
+
+@Composable
+private fun TvStep(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .background(KidsColors.PrimaryContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = KidsColors.Primary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = KidsColors.TextSecondary)
+        }
+    }
 }
 
 @Composable
@@ -976,7 +1765,10 @@ private fun FeedTabContent(
     onPlay: (VideoEntity) -> Unit,
     onAddToPlaylist: (Long, Long) -> Unit,
     onDelete: (Long) -> Unit,
-    onAddFirstVideo: () -> Unit
+    onAddFirstVideo: () -> Unit,
+    stats: Map<Long, com.kidstv.app.data.db.VideoStatsEntity>,
+    onDownload: (Long) -> Unit,
+    onRemoveDownload: (Long) -> Unit
 ) {
     if (videos.isEmpty()) {
         Box(
@@ -998,6 +1790,12 @@ private fun FeedTabContent(
                         Spacer(Modifier.width(6.dp))
                         Text("Adicionar primeiro vídeo")
                     }
+                } else {
+                    OutlinedButton(onClick = onAddFirstVideo) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Área dos pais")
+                    }
                 }
             }
         }
@@ -1015,7 +1813,10 @@ private fun FeedTabContent(
                 canManage = canManage,
                 onPlay = { onPlay(video) },
                 onAddToPlaylist = { plId -> onAddToPlaylist(plId, video.id) },
-                onDelete = { onDelete(video.id) }
+                onDelete = { onDelete(video.id) },
+                onDownload = { onDownload(video.id) },
+                onRemoveDownload = { onRemoveDownload(video.id) },
+                rating = stats[video.id]?.rating ?: 0
             )
         }
     }
@@ -1284,6 +2085,26 @@ private fun ParentsTabContent(
                             Text("Travar tela", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    if (!isDeviceOwner) {
+                        val ctx = LocalContext.current
+                        Text(
+                            "Travada, a tela só destrava com a senha dos pais, e o KidTube volta a se fixar " +
+                                "se alguém desafixar pelo gesto do Android. Para fechar de vez esse atalho, " +
+                                "ligue “Pedir PIN antes de desafixar” em Segurança > Fixar aplicativos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KidsColors.TextSecondary
+                        )
+                        TextButton(onClick = {
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }) {
+                            Text("Abrir ajustes de segurança do Android")
+                        }
+                    }
                 }
             }
         }
@@ -1302,9 +2123,9 @@ private fun ParentsTabContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Só lista no celular (Forçar TV)", style = MaterialTheme.typography.bodyMedium)
+                            Text("Modo TV (vídeo só na TV)", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Oculta o vídeo da tela do celular e reproduz apenas na TV (via Miracast ou Android TV pareada).",
+                                "Ligado: vídeo e som só na TV (espelhamento Miracast/Smart View ou Android TV pareada) e o celular vira controle. Desligar pede a senha.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -1448,4 +2269,78 @@ private fun PairTvDialog(
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
+}
+
+private enum class ParentSection(val label: String) {
+    ADD("Adicionar"),
+    INSIGHTS("Gostos"),
+    SETTINGS("Ajustes")
+}
+
+/** Área dos pais (liberada pelo PIN): adicionar vídeos, o que a criança gostou e ajustes. */
+@Composable
+private fun ParentArea(
+    viewModel: KidsTvViewModel,
+    insights: com.kidstv.app.ui.ParentInsights,
+    ytSearch: com.kidstv.app.ui.YouTubeSearchUiState,
+    allVideos: List<VideoEntity>,
+    playlists: List<PlaylistWithVideos>,
+    section: ParentSection,
+    onSectionChange: (ParentSection) -> Unit,
+    onPickLocalVideos: (playlistId: Long?) -> Unit,
+    settingsContent: @Composable () -> Unit
+) {
+    val catalogByYtId = remember(allVideos) {
+        allVideos.filter { !it.youtubeId.isNullOrBlank() }.associateBy { it.youtubeId!! }
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.material3.TabRow(
+            selectedTabIndex = section.ordinal,
+            containerColor = KidsColors.Surface
+        ) {
+            ParentSection.entries.forEach { s ->
+                androidx.compose.material3.Tab(
+                    selected = section == s,
+                    onClick = { onSectionChange(s); viewModel.touchParentSession() },
+                    text = { Text(s.label, maxLines = 1) },
+                    icon = {
+                        Icon(
+                            imageVector = when (s) {
+                                ParentSection.ADD -> Icons.Rounded.Add
+                                ParentSection.INSIGHTS -> Icons.Rounded.ThumbUp
+                                ParentSection.SETTINGS -> Icons.Rounded.Settings
+                            },
+                            contentDescription = null
+                        )
+                    }
+                )
+            }
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            when (section) {
+                ParentSection.ADD -> YouTubeSearchPanel(
+                    state = ytSearch,
+                    catalogByYoutubeId = catalogByYtId,
+                    playlists = playlists,
+                    interests = insights.interests,
+                    onSearch = { viewModel.searchYouTube(it) },
+                    onLoadMore = { viewModel.loadMoreYouTube() },
+                    onAdd = { result, download, plId -> viewModel.addFromYouTubeSearch(result, download, plId) },
+                    onDownloadExisting = { viewModel.downloadVideo(it) },
+                    onAddLink = { url, plId -> viewModel.addYouTubeVideo(url, null, plId) },
+                    onPickLocal = onPickLocalVideos,
+                    modifier = Modifier.fillMaxSize(),
+                    onActivity = { viewModel.touchParentSession() }
+                )
+
+                ParentSection.INSIGHTS -> ParentInsightsPanel(
+                    insights = insights,
+                    onClearStats = { viewModel.clearKidStats() },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                ParentSection.SETTINGS -> settingsContent()
+            }
+        }
+    }
 }

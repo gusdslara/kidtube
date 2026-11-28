@@ -54,6 +54,11 @@ object TvWebPortalHtml {
   .hidden { display: none !important; }
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
   .tab { background: var(--surface); color: var(--muted); border: 1px solid var(--border); padding: 10px; border-radius: 10px; text-align: center; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .yt-res { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .yt-res:first-child { border-top: 0; }
+  .yt-res img { width: 128px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: var(--surface-2); }
+  .yt-res .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .tag-ok { font-size: 12px; color: var(--ok); }
   .tab.active { background: rgba(56,189,248,.16); color: var(--accent); border-color: var(--accent); }
 </style>
 </head>
@@ -116,7 +121,15 @@ object TvWebPortalHtml {
 
     <!-- YOUTUBE TAB -->
     <div id="tab-yt" class="card">
-      <h2>Adicionar vídeo do YouTube na TV</h2>
+      <h2>Buscar no YouTube</h2>
+      <p class="muted">Só o que você adicionar aparece para a criança. "Adicionar" toca por streaming; "Adicionar e baixar" salva na TV e toca sem internet.</p>
+      <div class="row" style="margin-top:8px;">
+        <input id="ytQuery" type="search" placeholder="Ex.: músicas infantis, dinossauros..." onkeydown="if(event.key==='Enter')ytSearch()">
+        <button class="btn-secondary" onclick="ytSearch()">Buscar</button>
+      </div>
+      <div id="ytResults" style="margin-top:10px;"></div>
+      <div id="ytSearchMsg" class="msg"></div>
+      <h2 style="margin-top:18px;">Ou cole um link</h2>
       <label for="ytUrl">URL ou ID do YouTube</label>
       <input id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=...">
       <label for="ytTitle">Título (opcional - busca automático se vazio)</label>
@@ -330,8 +343,14 @@ async function refreshCatalog() {
       ? '<p class="muted">Nenhum vídeo adicionado na TV.</p>'
       : data.videos.map(v =>
           '<div class="item"><div><div class="item-title">' + escapeHtml(v.title) +
-          '</div><div class="item-sub">' + (v.sourceType === 'YOUTUBE' ? 'YouTube' : ('Arquivo local • ' + fmtBytes(v.fileSizeBytes))) +
+          '</div><div class="item-sub">' + (v.sourceType === 'YOUTUBE'
+              ? (v.downloadStatus === 'DONE' ? 'YouTube • baixado • ' + fmtBytes(v.fileSizeBytes)
+                 : (v.downloadStatus === 'QUEUED' || v.downloadStatus === 'DOWNLOADING') ? 'YouTube • baixando...'
+                 : v.downloadStatus === 'FAILED' ? 'YouTube • download falhou (streaming)' : 'YouTube • streaming')
+              : ('Arquivo local • ' + fmtBytes(v.fileSizeBytes))) +
           '</div></div><div class="row">' +
+          (v.sourceType === 'YOUTUBE' && v.downloadStatus !== 'DONE' && v.downloadStatus !== 'QUEUED' && v.downloadStatus !== 'DOWNLOADING'
+            ? '<button class="btn-secondary btn-sm" onclick="downloadExisting(' + v.id + ')">Baixar</button>' : '') +
           '<button class="btn-secondary btn-sm" onclick="playOnTv(' + v.id + ')">Tocar na TV</button>' +
           '<button class="btn-danger" onclick="deleteVideo(' + v.id + ')">Apagar</button></div></div>'
         ).join('');
@@ -454,6 +473,72 @@ async function saveQuota() {
     body: JSON.stringify({ quotaMb })
   });
   refreshCatalog();
+}
+
+let lastResults = [];
+async function ytSearch() {
+  clearMsg('ytSearchMsg');
+  const q = document.getElementById('ytQuery').value.trim();
+  if (!q) return;
+  const box = document.getElementById('ytResults');
+  box.innerHTML = '<p class="muted">Buscando...</p>';
+  try {
+    const data = await api('/api/youtube/search?q=' + encodeURIComponent(q));
+    lastResults = data.results;
+    renderResults();
+  } catch (e) {
+    box.innerHTML = '';
+    setMsg('ytSearchMsg', e.message, false);
+  }
+}
+
+function renderResults() {
+  const box = document.getElementById('ytResults');
+  if (lastResults.length === 0) { box.innerHTML = '<p class="muted">Nada encontrado.</p>'; return; }
+  box.innerHTML = lastResults.map((r, i) =>
+    '<div class="yt-res"><img loading="lazy" src="' + escapeHtml(r.thumbnailUrl || '') + '" alt="">' +
+    '<div style="min-width:0;"><div class="item-title">' + escapeHtml(r.title) + '</div>' +
+    '<div class="item-sub">' + escapeHtml(r.channel || 'YouTube') + (r.durationSec ? ' • ' + fmtDur(r.durationSec) : '') + '</div>' +
+    '<div class="actions">' + (r.inCatalog
+      ? '<span class="tag-ok">No catálogo' + (r.downloaded ? ' • baixado' : '') + '</span>'
+      : '<button class="btn-secondary btn-sm" onclick="ytAdd(' + i + ', false)">Adicionar</button>' +
+        '<button class="btn-secondary btn-sm" onclick="ytAdd(' + i + ', true)">Adicionar e baixar</button>') +
+    '</div></div></div>'
+  ).join('');
+}
+
+function fmtDur(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+async function ytAdd(i, download) {
+  const r = lastResults[i];
+  const playlistId = document.getElementById('ytPlaylist').value;
+  try {
+    await api('/api/videos/youtube', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: r.videoId, title: r.title, channel: r.channel, thumbnailUrl: r.thumbnailUrl,
+        durationSec: r.durationSec, download: download,
+        playlistId: playlistId ? Number(playlistId) : null
+      })
+    });
+    r.inCatalog = true;
+    renderResults();
+    setMsg('ytSearchMsg', download ? 'Adicionado! Baixando na TV...' : 'Adicionado na TV (streaming).', true);
+    refreshCatalog();
+  } catch (e) {
+    setMsg('ytSearchMsg', e.message, false);
+  }
+}
+
+async function downloadExisting(id) {
+  try {
+    await api('/api/videos/download?id=' + id, { method: 'POST' });
+    refreshCatalog();
+  } catch (e) { alert(e.message); }
 }
 
 function escapeHtml(s) {

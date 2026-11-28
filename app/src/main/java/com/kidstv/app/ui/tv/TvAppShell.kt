@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +58,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,8 +79,7 @@ import androidx.compose.ui.unit.dp
 import com.kidstv.app.data.db.PlaylistEntity
 import com.kidstv.app.data.db.VideoSourceType
 import com.kidstv.app.data.security.KioskLockController
-import com.kidstv.app.player.LocalVideoPlayerView
-import com.kidstv.app.player.YouTubePlayerView
+import com.kidstv.app.player.KidVideoPlayer
 import com.kidstv.app.ui.KidsTvViewModel
 import com.kidstv.app.ui.components.AddVideoDialog
 import com.kidstv.app.ui.components.CableTvGuideContent
@@ -88,6 +89,10 @@ import com.kidstv.app.ui.components.ChannelNumberJumpDialog
 import com.kidstv.app.ui.components.FeedVideoCard
 import com.kidstv.app.ui.components.HorizontalVideoCard
 import com.kidstv.app.ui.components.KidTubeLogo
+import com.kidstv.app.ui.components.LocalDownloadProgress
+import com.kidstv.app.ui.components.ParentInsightsPanel
+import com.kidstv.app.ui.components.RatingButtons
+import com.kidstv.app.ui.components.YouTubeSearchPanel
 import com.kidstv.app.ui.components.PinDialog
 import com.kidstv.app.ui.components.StorageStatusCard
 import com.kidstv.app.ui.components.formatChannelNumber
@@ -101,8 +106,13 @@ private enum class TvSection(val label: String) {
     SEARCH("Buscar"),
     PLAYLISTS("Playlists"),
     HISTORY("Histórico"),
+    YT_SEARCH("Buscar no YouTube"),
+    INSIGHTS("Gostos da criança"),
     QR_SETUP("Configurar c/ Celular"),
-    PARENTS("Trava e Pais")
+    PARENTS("Trava e Pais");
+
+    /** Seções que só abrem com a senha dos pais. */
+    val parentOnly: Boolean get() = this == YT_SEARCH || this == INSIGHTS || this == QR_SETUP || this == PARENTS
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -127,6 +137,14 @@ fun TvAppShell(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val qrState by viewModel.tvQrState.collectAsState()
     val feedback by viewModel.feedbackMessage.collectAsState()
+    val parentUnlocked by viewModel.parentUnlocked.collectAsState()
+    val stats by viewModel.stats.collectAsState()
+    val insights by viewModel.insights.collectAsState()
+    val ytSearch by viewModel.ytSearch.collectAsState()
+    val downloadProgress by viewModel.downloadProgress.collectAsState()
+    val recommendedVideos by viewModel.recommendedVideos.collectAsState()
+    val canManage = parentUnlocked
+    var showParentPinDialog by remember { mutableStateOf(false) }
 
     var currentSection by remember { mutableStateOf(TvSection.CHANNELS) }
     var showBottomQueue by remember { mutableStateOf(true) }
@@ -140,11 +158,20 @@ fun TvAppShell(
     var typedChannelDigits by remember { mutableStateOf("") }
 
     val activeChannel = playlists.firstOrNull { it.playlist.id == activeChannelId }
+    val catalogByYtId = remember(allVideos) {
+        allVideos.filter { !it.youtubeId.isNullOrBlank() }.associateBy { it.youtubeId!! }
+    }
+
+    // Sessão dos pais expirou: sai das seções protegidas
+    LaunchedEffect(parentUnlocked) {
+        if (!parentUnlocked && currentSection.parentOnly) currentSection = TvSection.CHANNELS
+    }
 
     LaunchedEffect(currentSection) {
         if (currentSection == TvSection.QR_SETUP) {
             viewModel.startTvQrServer()
         }
+        if (currentSection.parentOnly) viewModel.touchParentSession()
     }
 
     // Auto-tune after typing channel digits on TV remote
@@ -196,6 +223,7 @@ fun TvAppShell(
         }
     }
 
+    CompositionLocalProvider(LocalDownloadProgress provides downloadProgress) {
     Box(modifier = Modifier.fillMaxSize().then(remoteKeyModifier)) {
         // TV Fullscreen Player + Cable TV OSD + Bottom Horizontal Programming Strip
         if (currentVideo != null) {
@@ -205,29 +233,27 @@ fun TvAppShell(
                     .fillMaxSize()
                     .background(Color.Black)
             ) {
-                if (video.sourceType == VideoSourceType.YOUTUBE && !video.youtubeId.isNullOrBlank()) {
-                    YouTubePlayerView(
-                        youtubeId = video.youtubeId,
-                        initialPositionMs = initialSeekPos,
-                        kidLockActive = parental.isKidLockActive,
-                        isFullscreen = true,
-                        onToggleFullscreen = { showBottomQueue = !showBottomQueue },
-                        onNextVideo = { viewModel.playNextInQueue() },
-                        onProgress = { pos, dur -> viewModel.onVideoProgress(video.id, pos, dur) },
-                        onEnded = { viewModel.playNextInQueue() },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else if (!video.localFilePath.isNullOrBlank()) {
-                    LocalVideoPlayerView(
-                        filePath = video.localFilePath,
-                        initialPositionMs = initialSeekPos,
-                        isFullscreen = true,
-                        onToggleFullscreen = { showBottomQueue = !showBottomQueue },
-                        onProgress = { pos, dur -> viewModel.onVideoProgress(video.id, pos, dur) },
-                        onEnded = { viewModel.playNextInQueue() },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                KidVideoPlayer(
+                    video = video,
+                    initialPositionMs = initialSeekPos,
+                    kidLockActive = parental.isKidLockActive,
+                    isFullscreen = true,
+                    onToggleFullscreen = { showBottomQueue = !showBottomQueue },
+                    onNextVideo = { viewModel.playNextInQueue() },
+                    onProgress = { pos, dur -> viewModel.onVideoProgress(video.id, pos, dur) },
+                    onEnded = { viewModel.onVideoEnded() },
+                    modifier = Modifier.fillMaxSize(),
+                    queue = activeQueue,
+                    onSelectVideo = { item ->
+                        if (activeChannel != null) {
+                            viewModel.tuneChannel(activeChannel, explicitVideo = item, explicitStartMs = 0L)
+                        } else {
+                            viewModel.playVideo(item, activeQueue)
+                        }
+                    },
+                    showTitle = false,
+                    showFullscreenButton = false
+                )
 
                 // Top Cable TV OSD Bar
                 Surface(
@@ -286,6 +312,12 @@ fun TvAppShell(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            RatingButtons(
+                                rating = stats[video.id]?.rating ?: 0,
+                                onLike = { viewModel.rateVideo(video.id, 1) },
+                                onDislike = { viewModel.rateVideo(video.id, -1) },
+                                buttonSize = 44.dp
+                            )
                             if (playlists.any { it.videos.isNotEmpty() }) {
                                 OutlinedButton(onClick = { viewModel.previousChannel() }) {
                                     Icon(Icons.Rounded.SkipPrevious, contentDescription = null)
@@ -389,19 +421,24 @@ fun TvAppShell(
                                 TvSection.SEARCH -> Icons.Rounded.Search
                                 TvSection.PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
                                 TvSection.HISTORY -> Icons.Rounded.History
+                                TvSection.YT_SEARCH -> Icons.Rounded.Search
+                                TvSection.INSIGHTS -> Icons.Rounded.ThumbUp
                                 TvSection.QR_SETUP -> Icons.Rounded.QrCode2
                                 TvSection.PARENTS -> if (parental.isKidLockActive) Icons.Rounded.Lock else Icons.Rounded.Settings
                             }
                             val selected = currentSection == section
                             Button(
                                 onClick = {
-                                    val needsPin = parental.isKidLockActive &&
-                                        (section == TvSection.QR_SETUP || section == TvSection.PARENTS)
-                                    if (needsPin) {
-                                        pendingSectionAfterUnlock = section
-                                        showUnlockDialog = true
-                                    } else {
-                                        currentSection = section
+                                    when {
+                                        !section.parentOnly || parentUnlocked -> currentSection = section
+                                        !parental.hasPinConfigured -> {
+                                            pendingSectionAfterUnlock = section
+                                            showSetupPinDialog = true
+                                        }
+                                        else -> {
+                                            pendingSectionAfterUnlock = section
+                                            showParentPinDialog = true
+                                        }
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
@@ -424,6 +461,12 @@ fun TvAppShell(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
+                        if (parentUnlocked) {
+                            OutlinedButton(onClick = { viewModel.lockParent() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Sair da área dos pais")
+                            }
+                        }
+
                         Button(
                             onClick = {
                                 if (parental.isKidLockActive) {
@@ -433,7 +476,7 @@ fun TvAppShell(
                                     showSetupPinDialog = true
                                 } else if (activity != null) {
                                     viewModel.activateKidLock(activity)
-                                    if (currentSection == TvSection.PARENTS || currentSection == TvSection.QR_SETUP) {
+                                    if (currentSection.parentOnly) {
                                         currentSection = TvSection.CHANNELS
                                     }
                                 }
@@ -484,7 +527,7 @@ fun TvAppShell(
                             CableTvGuideContent(
                                 channels = playlists,
                                 activeChannelId = activeChannelId,
-                                canManage = !parental.isKidLockActive,
+                                canManage = canManage,
                                 onTuneChannel = { ch -> viewModel.tuneChannel(ch) },
                                 onTuneProgram = { ch, vid ->
                                     viewModel.tuneChannel(ch, explicitVideo = vid, explicitStartMs = 0L)
@@ -506,8 +549,8 @@ fun TvAppShell(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Feed de Vídeos", style = MaterialTheme.typography.headlineSmall)
-                                if (!parental.isKidLockActive) {
+                                Text("Para você", style = MaterialTheme.typography.headlineSmall)
+                                if (canManage) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         OutlinedButton(onClick = { currentSection = TvSection.QR_SETUP }) {
                                             Icon(Icons.Rounded.QrCode2, contentDescription = null)
@@ -531,14 +574,17 @@ fun TvAppShell(
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    items(allVideos, key = { it.id }) { video ->
+                                    items(recommendedVideos, key = { it.id }) { video ->
                                         FeedVideoCard(
                                             video = video,
                                             playlists = playlists,
-                                            canManage = !parental.isKidLockActive,
-                                            onPlay = { viewModel.playVideo(video, allVideos) },
+                                            canManage = canManage,
+                                            onPlay = { viewModel.playVideo(video, recommendedVideos) },
                                             onAddToPlaylist = { plId -> viewModel.assignVideoToPlaylist(plId, video.id) },
-                                            onDelete = { viewModel.deleteVideo(video.id) }
+                                            onDelete = { viewModel.deleteVideo(video.id) },
+                                            onDownload = { viewModel.downloadVideo(video.id) },
+                                            onRemoveDownload = { viewModel.removeDownload(video.id) },
+                                            rating = stats[video.id]?.rating ?: 0
                                         )
                                     }
                                 }
@@ -579,7 +625,7 @@ fun TvAppShell(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Playlists / Canais", style = MaterialTheme.typography.headlineSmall)
-                                if (!parental.isKidLockActive) {
+                                if (canManage) {
                                     Button(onClick = { showCreateChannelDialog = true }) { Text("Novo Canal / Playlist") }
                                 }
                             }
@@ -640,10 +686,37 @@ fun TvAppShell(
                                         video = item.video,
                                         playlists = playlists,
                                         canManage = false,
-                                        onPlay = { viewModel.playVideo(item.video, allVideos) }
+                                        onPlay = { viewModel.playVideo(item.video, recommendedVideos) }
                                     )
                                 }
                             }
+                        }
+
+                        TvSection.YT_SEARCH -> {
+                            Text("Buscar no YouTube (pais)", style = MaterialTheme.typography.headlineSmall)
+                            YouTubeSearchPanel(
+                                state = ytSearch,
+                                catalogByYoutubeId = catalogByYtId,
+                                playlists = playlists,
+                                interests = insights.interests,
+                                onSearch = { viewModel.searchYouTube(it) },
+                                onLoadMore = { viewModel.loadMoreYouTube() },
+                                onAdd = { result, download, plId -> viewModel.addFromYouTubeSearch(result, download, plId) },
+                                onDownloadExisting = { viewModel.downloadVideo(it) },
+                                onAddLink = { url, plId -> viewModel.addYouTubeVideo(url, null, plId) },
+                                onPickLocal = null,
+                                modifier = Modifier.fillMaxSize(),
+                                onActivity = { viewModel.touchParentSession() }
+                            )
+                        }
+
+                        TvSection.INSIGHTS -> {
+                            Text("O que a criança gostou", style = MaterialTheme.typography.headlineSmall)
+                            ParentInsightsPanel(
+                                insights = insights,
+                                onClearStats = { viewModel.clearKidStats() },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
 
                         TvSection.QR_SETUP -> {
@@ -715,6 +788,8 @@ fun TvAppShell(
         }
     }
 
+    }
+
     if (showAddDialog) {
         AddVideoDialog(
             playlists = playlists,
@@ -767,13 +842,38 @@ fun TvAppShell(
             requireCurrentPin = parental.hasPinConfigured,
             title = if (parental.hasPinConfigured) "Alterar senha dos pais" else "Criar senha dos pais",
             subtitle = "Esta senha protege a TV e o acesso pelo QR Code do celular.",
-            onDismiss = { showSetupPinDialog = false },
+            onDismiss = { showSetupPinDialog = false; pendingSectionAfterUnlock = null },
             onConfirmSetup = { pin ->
                 val ok = viewModel.setupParentPin(pin)
-                if (ok) showSetupPinDialog = false
+                if (ok) {
+                    showSetupPinDialog = false
+                    pendingSectionAfterUnlock?.let {
+                        viewModel.unlockParentAfterSetup()
+                        currentSection = it
+                    }
+                    pendingSectionAfterUnlock = null
+                }
                 ok
             },
             onVerifyPin = { viewModel.verifyParentPin(it) }
+        )
+    }
+
+    if (showParentPinDialog) {
+        PinDialog(
+            isFirstTimeSetup = false,
+            title = "Área dos pais",
+            subtitle = "Digite a senha dos pais para buscar no YouTube, baixar vídeos e ver os gostos da criança.",
+            onDismiss = { showParentPinDialog = false; pendingSectionAfterUnlock = null },
+            onVerifyPin = { pin ->
+                val ok = viewModel.unlockParent(pin)
+                if (ok) {
+                    showParentPinDialog = false
+                    pendingSectionAfterUnlock?.let { currentSection = it }
+                    pendingSectionAfterUnlock = null
+                }
+                ok
+            }
         )
     }
 
