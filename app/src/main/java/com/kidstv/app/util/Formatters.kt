@@ -36,4 +36,17 @@ object Formatters {
         val sdf = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
         return sdf.format(Date(timestampMs))
     }
+
+    /** Contagem curta no estilo do YouTube em pt-BR: 950, 1,2 mil, 3,4 mi, 1,1 bi. */
+    fun compactCount(n: Long): String {
+        val br = Locale.forLanguageTag("pt-BR")
+        fun fmt(v: Double, suffix: String) =
+            (if (v < 10) String.format(br, "%.1f", v).removeSuffix(",0") else v.toLong().toString()) + " " + suffix
+        return when {
+            n >= 1_000_000_000L -> fmt(n / 1e9, "bi")
+            n >= 1_000_000L -> fmt(n / 1e6, "mi")
+            n >= 1_000L -> fmt(n / 1e3, "mil")
+            else -> n.coerceAtLeast(0).toString()
+        }
+    }
 }

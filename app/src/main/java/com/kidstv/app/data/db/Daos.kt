@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -28,14 +29,28 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): VideoEntity?
 
-    @Query("SELECT COALESCE(SUM(fileSizeBytes), 0) FROM videos WHERE sourceType = 'LOCAL_FILE'")
+    @Query("SELECT * FROM videos WHERE youtubeId = :youtubeId LIMIT 1")
+    suspend fun getByYoutubeId(youtubeId: String): VideoEntity?
+
+    @Query("SELECT * FROM videos WHERE downloadStatus IN ('QUEUED', 'DOWNLOADING')")
+    suspend fun getPendingDownloads(): List<VideoEntity>
+
+    @Query("SELECT COALESCE(SUM(fileSizeBytes), 0) FROM videos WHERE localFilePath IS NOT NULL")
     fun observeLocalVideosSizeBytes(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(fileSizeBytes), 0) FROM videos WHERE sourceType = 'LOCAL_FILE'")
+    @Query("SELECT COALESCE(SUM(fileSizeBytes), 0) FROM videos WHERE localFilePath IS NOT NULL")
     suspend fun getLocalVideosSizeBytesOnce(): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // ABORT (não REPLACE): REPLACE apagaria e reinseriria a linha, e o CASCADE levaria
+    // junto a programação dos canais, o histórico e as curtidas do vídeo.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(video: VideoEntity): Long
+
+    @Update
+    suspend fun update(video: VideoEntity)
+
+    @Query("UPDATE videos SET downloadStatus = :status, downloadError = :error WHERE id = :id")
+    suspend fun updateDownloadStatus(id: Long, status: DownloadStatus, error: String?)
 
     @Query("DELETE FROM videos WHERE id = :id")
     suspend fun deleteById(id: Long)
@@ -134,5 +149,20 @@ interface HistoryDao {
     suspend fun upsert(entry: WatchHistoryEntity)
 
     @Query("DELETE FROM watch_history")
+    suspend fun clearAll()
+}
+
+@Dao
+interface StatsDao {
+    @Query("SELECT * FROM video_stats")
+    fun observeAll(): Flow<List<VideoStatsEntity>>
+
+    @Query("SELECT * FROM video_stats WHERE videoId = :videoId LIMIT 1")
+    suspend fun get(videoId: Long): VideoStatsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(stats: VideoStatsEntity)
+
+    @Query("DELETE FROM video_stats")
     suspend fun clearAll()
 }

@@ -38,7 +38,11 @@ private val DarkScheme = darkColorScheme(
     onSurfaceVariant = KidsColors.TextSecondary,
     outline = KidsColors.Border,
     error = KidsColors.Danger,
-    onError = Color.White
+    onError = Color.White,
+    // Snackbar usa inverseSurface; a tipografia fixa texto claro, então o fundo precisa ser escuro
+    inverseSurface = Color(0xFF1E293B),
+    inverseOnSurface = KidsColors.TextPrimary,
+    inversePrimary = KidsColors.Primary
 )
 
 private val KidsTypography = Typography(

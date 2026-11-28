@@ -52,6 +52,15 @@ class DeviceStorageManager(private val context: Context) {
     private val thumbsDir: File
         get() = File(context.filesDir, "thumbs").apply { mkdirs() }
 
+    /** Arquivo novo (ainda não criado) na pasta de vídeos do app. */
+    fun newVideoFile(prefix: String, ext: String = "mp4"): File =
+        File(videosDir, "${prefix}_${UUID.randomUUID()}.$ext")
+
+    /** Pasta temporária para partes de download (não conta na cota, é apagada depois). */
+    fun downloadTempDir(): File = File(context.cacheDir, "downloads").apply { mkdirs() }
+
+    fun thumbFile(name: String): File = File(thumbsDir, name)
+
     fun getSnapshot(quotaMb: Int, safetyReserveMb: Int = DEFAULT_SAFETY_RESERVE_MB): StorageSnapshot {
         val stat = StatFs(context.filesDir.absolutePath)
         val totalBytes = stat.totalBytes

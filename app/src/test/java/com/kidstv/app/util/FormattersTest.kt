@@ -17,4 +17,12 @@ class FormattersTest {
         assertEquals("0 MB", Formatters.formatBytes(0L))
         assertEquals("512 KB", Formatters.formatBytes(512 * 1024L))
     }
+
+    @org.junit.Test
+    fun compactCount_ptBr() {
+        org.junit.Assert.assertEquals("950", Formatters.compactCount(950))
+        org.junit.Assert.assertEquals("1,2 mil", Formatters.compactCount(1_234))
+        org.junit.Assert.assertEquals("45 mil", Formatters.compactCount(45_600))
+        org.junit.Assert.assertEquals("3 mi", Formatters.compactCount(3_000_000))
+    }
 }

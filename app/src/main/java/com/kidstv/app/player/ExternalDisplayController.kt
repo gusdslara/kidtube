@@ -28,6 +28,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.kidstv.app.data.db.VideoEntity
 import com.kidstv.app.data.db.VideoSourceType
 import com.kidstv.app.ui.theme.KidsTvTheme
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,26 +61,38 @@ class ExternalDisplayMonitor(context: Context) {
         displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull()
 
     companion object {
+        /**
+         * Abre a lista de TVs para espelhar. Um app comum não pode procurar nem conectar
+         * telas sem fio sozinho (exige a permissão de sistema CONFIGURE_WIFI_DISPLAY), então
+         * abrimos o seletor do próprio aparelho:
+         * 1. Smart View (Samsung): lista as TVs Miracast/Roku/Samsung e conecta;
+         * 2. "Tela sem fio" de outros fabricantes;
+         * 3. "Transmitir" do Android (no Samsung essa tela não lista Miracast, por isso fica depois).
+         * Ao conectar, a TV vira uma segunda tela e o [ExternalDisplayMonitor] percebe sozinho.
+         */
         fun openMiracastSettings(context: Context): Boolean {
-            // Vendors expose different entry points. A missing shortcut does not
-            // tell us whether the device supports Miracast.
-            val actions = listOf(
-                "android.settings.WIFI_DISPLAY_SETTINGS",
-                Settings.ACTION_CAST_SETTINGS,
-                Settings.ACTION_SETTINGS
+            val intents = listOf(
+                Intent().setClassName(SMART_VIEW_PACKAGE, "$SMART_VIEW_PACKAGE.CastingActivity"),
+                Intent("com.samsung.android.smartmirroring/com.samsung.android.smartmirroring.CastingActivity"),
+                Intent("android.settings.WIFI_DISPLAY_SETTINGS"),
+                Intent("com.android.settings.WIFI_DISPLAY_SETTINGS"),
+                Intent(Settings.ACTION_CAST_SETTINGS),
+                Intent(Settings.ACTION_SETTINGS)
             )
-            for (action in actions) {
+            for (intent in intents) {
                 try {
-                    context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     return true
                 } catch (_: ActivityNotFoundException) {
-                    // Try the next settings entry point.
+                    // Tenta o próximo atalho.
                 } catch (_: SecurityException) {
-                    // Some vendor screens cannot be launched by other apps.
+                    // Algumas telas de fabricante não podem ser abertas por outros apps.
                 }
             }
             return false
         }
+
+        private const val SMART_VIEW_PACKAGE = "com.samsung.android.smartmirroring"
     }
 }
 
@@ -92,7 +105,9 @@ class TvMirrorPresentation(
     private val initialPositionMs: Long = 0L,
     private val onNextVideo: () -> Unit,
     private val onProgress: (Long, Long) -> Unit,
-    private val onEnded: () -> Unit
+    private val onEnded: () -> Unit,
+    private val togglePlayRequests: Flow<Unit>? = null,
+    private val onPlayingChanged: (Boolean) -> Unit = {}
 ) : Presentation(outerContext, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,7 +127,9 @@ class TvMirrorPresentation(
                         initialPositionMs = initialPositionMs,
                         onNextVideo = onNextVideo,
                         onProgress = onProgress,
-                        onEnded = onEnded
+                        onEnded = onEnded,
+                        togglePlayRequests = togglePlayRequests,
+                        onPlayingChanged = onPlayingChanged
                     )
                 }
             }
@@ -128,7 +145,9 @@ private fun PresentationPlayerContent(
     initialPositionMs: Long,
     onNextVideo: () -> Unit,
     onProgress: (Long, Long) -> Unit,
-    onEnded: () -> Unit
+    onEnded: () -> Unit,
+    togglePlayRequests: Flow<Unit>?,
+    onPlayingChanged: (Boolean) -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -143,9 +162,9 @@ private fun PresentationPlayerContent(
                 color = Color.White,
                 modifier = Modifier.padding(24.dp)
             )
-        } else if (video.sourceType == VideoSourceType.YOUTUBE && !video.youtubeId.isNullOrBlank()) {
-            YouTubePlayerView(
-                youtubeId = video.youtubeId,
+        } else {
+            KidVideoPlayer(
+                video = video,
                 initialPositionMs = initialPositionMs,
                 kidLockActive = true,
                 isFullscreen = true,
@@ -153,17 +172,11 @@ private fun PresentationPlayerContent(
                 onNextVideo = onNextVideo,
                 onProgress = onProgress,
                 onEnded = onEnded,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (video.sourceType == VideoSourceType.LOCAL_FILE && !video.localFilePath.isNullOrBlank()) {
-            LocalVideoPlayerView(
-                filePath = video.localFilePath,
-                initialPositionMs = initialPositionMs,
-                isFullscreen = true,
-                onToggleFullscreen = {},
-                onProgress = onProgress,
-                onEnded = onEnded,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                showFullscreenButton = false,
+                togglePlayRequests = togglePlayRequests,
+                onPlayingChanged = onPlayingChanged,
+                autoSkipOnError = true
             )
         }
     }

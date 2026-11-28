@@ -2,6 +2,10 @@ package com.kidstv.app.data.repository
 
 import android.net.Uri
 import com.kidstv.app.data.db.ChannelPresets
+import com.kidstv.app.data.db.DownloadStatus
+import com.kidstv.app.data.db.StatsDao
+import com.kidstv.app.data.db.VideoStatsEntity
+import com.kidstv.app.data.download.VideoDownloadManager
 import com.kidstv.app.data.db.HistoryDao
 import com.kidstv.app.data.db.PlaylistDao
 import com.kidstv.app.data.db.PlaylistEntity
@@ -24,9 +28,13 @@ class KidsTvRepository(
     private val videoDao: VideoDao,
     private val playlistDao: PlaylistDao,
     private val historyDao: HistoryDao,
+    private val statsDao: StatsDao,
     val storageManager: DeviceStorageManager,
-    val parentalPrefs: ParentalPrefs
+    val parentalPrefs: ParentalPrefs,
+    val downloads: VideoDownloadManager
 ) {
+
+    val allStats: Flow<List<VideoStatsEntity>> = statsDao.observeAll()
 
     val allVideos: Flow<List<VideoEntity>> = videoDao.observeAll()
 
@@ -73,32 +81,80 @@ class KidsTvRepository(
         rawUrl: String,
         customTitle: String? = null,
         playlistId: Long? = null,
-        addedFrom: String = "MOBILE"
+        addedFrom: String = "MOBILE",
+        download: Boolean = false,
+        knownTitle: String? = null,
+        knownChannel: String? = null,
+        knownThumbnailUrl: String? = null,
+        knownDurationMs: Long = 0L
     ): Result<VideoEntity> {
         val videoId = YouTubeUrlParser.extractVideoId(rawUrl)
             ?: return Result.failure(IllegalArgumentException("URL ou ID do YouTube inválido."))
 
-        val metadata = YouTubeUrlParser.fetchMetadata(videoId)
+        // Já está no catálogo: não duplica; só coloca no canal e/ou baixa
+        videoDao.getByYoutubeId(videoId)?.let { existing ->
+            if (playlistId != null) addVideoToPlaylist(playlistId, existing.id)
+            if (download && !existing.isDownloadedYouTube) downloads.enqueue(existing.id)
+            return Result.success(existing)
+        }
+
+        val metadata = if (knownTitle != null) null else YouTubeUrlParser.fetchMetadata(videoId)
         val resolvedTitle = customTitle?.trim()?.takeIf { it.isNotEmpty() }
+            ?: knownTitle
             ?: metadata?.title
             ?: "Vídeo YouTube ($videoId)"
 
         val entity = VideoEntity(
             title = resolvedTitle,
-            channelOrAuthor = metadata?.author ?: "YouTube",
+            channelOrAuthor = knownChannel ?: metadata?.author ?: "YouTube",
             sourceType = VideoSourceType.YOUTUBE,
             youtubeId = videoId,
             youtubeUrl = YouTubeUrlParser.buildWatchUrl(videoId),
-            thumbnailPathOrUrl = metadata?.thumbnailUrl ?: YouTubeUrlParser.buildThumbnailUrl(videoId),
-            addedFrom = addedFrom
+            thumbnailPathOrUrl = knownThumbnailUrl ?: metadata?.thumbnailUrl
+                ?: YouTubeUrlParser.buildThumbnailUrl(videoId),
+            durationMs = knownDurationMs,
+            addedFrom = addedFrom,
+            downloadStatus = if (download) DownloadStatus.QUEUED else DownloadStatus.NONE
         )
         val insertedId = videoDao.insert(entity)
         val saved = entity.copy(id = insertedId)
         if (playlistId != null) {
             addVideoToPlaylist(playlistId, insertedId)
         }
+        if (download) downloads.enqueue(insertedId)
         return Result.success(saved)
     }
+
+    suspend fun getVideoByYoutubeId(youtubeId: String): VideoEntity? = videoDao.getByYoutubeId(youtubeId)
+
+    fun startDownload(videoId: Long) = downloads.enqueue(videoId)
+
+    suspend fun removeDownload(videoId: Long) = downloads.removeDownload(videoId)
+
+    /** Gostei (1) / não gostei (-1). Tocar de novo no mesmo botão desfaz (0). */
+    suspend fun toggleRating(videoId: Long, rating: Int): Int {
+        val current = statsDao.get(videoId) ?: VideoStatsEntity(videoId = videoId)
+        val newRating = if (current.rating == rating) 0 else rating.coerceIn(-1, 1)
+        statsDao.upsert(current.copy(rating = newRating, ratedAt = System.currentTimeMillis()))
+        return newRating
+    }
+
+    /** Registra uma "sessão" de assistir: quanto tempo viu, se terminou ou se pulou logo. */
+    suspend fun recordPlaybackSession(videoId: Long, watchedMs: Long, completed: Boolean, skipped: Boolean) {
+        if (videoDao.getById(videoId) == null) return
+        val current = statsDao.get(videoId) ?: VideoStatsEntity(videoId = videoId)
+        statsDao.upsert(
+            current.copy(
+                playCount = current.playCount + 1,
+                completedCount = current.completedCount + if (completed) 1 else 0,
+                skipCount = current.skipCount + if (skipped) 1 else 0,
+                totalWatchMs = current.totalWatchMs + watchedMs.coerceAtLeast(0L),
+                lastPlayedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun clearStats() = statsDao.clearAll()
 
     suspend fun addLocalVideoFromUri(
         uri: Uri,
@@ -159,6 +215,7 @@ class KidsTvRepository(
     suspend fun deleteVideo(videoId: Long) {
         val existing = videoDao.getById(videoId)
         if (existing != null) {
+            downloads.cancel(videoId)
             storageManager.deleteLocalAssets(existing.localFilePath, existing.thumbnailPathOrUrl)
             videoDao.deleteById(videoId)
         }

@@ -10,6 +10,13 @@ import androidx.lifecycle.viewModelScope
 import com.kidstv.app.KidsTvApplication
 import com.kidstv.app.data.db.PlaylistWithVideos
 import com.kidstv.app.data.db.VideoEntity
+import com.kidstv.app.data.db.VideoStatsEntity
+import com.kidstv.app.data.recommend.Recommender
+import com.kidstv.app.data.recommend.ScoredVideo
+import com.kidstv.app.data.recommend.TasteProfile
+import com.kidstv.app.data.youtube.YouTubeSearchResult
+import com.kidstv.app.data.youtube.YouTubeService
+import org.schabi.newpipe.extractor.Page
 import com.kidstv.app.data.db.VideoSourceType
 import com.kidstv.app.data.db.WatchHistoryWithVideo
 import com.kidstv.app.data.security.KioskLockController
@@ -21,7 +28,13 @@ import com.kidstv.app.server.TvLocalServer
 import com.kidstv.app.server.TvRemoteClient
 import com.kidstv.app.server.TvRemoteCommand
 import com.kidstv.app.util.DeviceUtils
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +48,38 @@ data class TvQrSessionState(
     val qrBitmap: Bitmap? = null,
     val error: String? = null
 )
+
+data class YouTubeSearchUiState(
+    val query: String = "",
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val results: List<YouTubeSearchResult> = emptyList(),
+    val nextPage: Page? = null,
+    val error: String? = null,
+    val searched: Boolean = false
+)
+
+/** O que os pais veem sobre o gosto da criança. */
+data class ParentInsights(
+    val liked: List<VideoEntity> = emptyList(),
+    val disliked: List<VideoEntity> = emptyList(),
+    val mostWatched: List<Pair<VideoEntity, VideoStatsEntity>> = emptyList(),
+    val oftenSkipped: List<Pair<VideoEntity, VideoStatsEntity>> = emptyList(),
+    val topRecommended: List<ScoredVideo> = emptyList(),
+    val interests: List<String> = emptyList(),
+    val totalWatchMs: Long = 0L,
+    val totalPlays: Int = 0
+)
+
+/** Acompanha uma "sessão" de assistir um vídeo para aprender do que a criança gosta. */
+private class PlaybackSession(val videoId: Long) {
+    var watchedMs = 0L
+    var lastPosMs = -1L
+    var maxPosMs = 0L
+    var durationMs = 0L
+    var ended = false
+    var receivedProgress = false
+}
 
 class KidsTvViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -55,7 +100,43 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     val allVideos: StateFlow<List<VideoEntity>> = repo.allVideos
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val filteredVideos: StateFlow<List<VideoEntity>> = combine(allVideos, _searchQuery) { list, q ->
+    val stats: StateFlow<Map<Long, VideoStatsEntity>> = repo.allStats
+        .map { list -> list.associateBy { it.videoId } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Catálogo ordenado pelo algoritmo de recomendação (o que a criança vê no Início). */
+    val recommended: StateFlow<List<ScoredVideo>> = combine(allVideos, stats) { videos, st ->
+        Recommender.rank(videos, st)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val recommendedVideos: StateFlow<List<VideoEntity>> = recommended
+        .map { list -> list.map { it.video } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val tasteProfile: StateFlow<TasteProfile> = combine(allVideos, stats) { videos, st ->
+        Recommender.buildProfile(videos, st)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TasteProfile(emptyMap(), emptyMap()))
+
+    val insights: StateFlow<ParentInsights> = combine(allVideos, stats, recommended) { videos, st, rec ->
+        val byId = videos.associateBy { it.id }
+        val withStats = st.values.mapNotNull { s -> byId[s.videoId]?.let { it to s } }
+        ParentInsights(
+            liked = withStats.filter { it.second.rating > 0 }.sortedByDescending { it.second.ratedAt }.map { it.first },
+            disliked = withStats.filter { it.second.rating < 0 }.sortedByDescending { it.second.ratedAt }.map { it.first },
+            mostWatched = withStats.filter { it.second.totalWatchMs > 0 }
+                .sortedByDescending { it.second.totalWatchMs }.take(10),
+            oftenSkipped = withStats.filter { it.second.playCount >= 2 && it.second.skipCount * 2 >= it.second.playCount }
+                .sortedByDescending { it.second.skipCount }.take(10),
+            topRecommended = rec.filter { (st[it.video.id]?.rating ?: 0) >= 0 }.take(8),
+            interests = Recommender.buildProfile(videos, st).topInterests(),
+            totalWatchMs = withStats.sumOf { it.second.totalWatchMs },
+            totalPlays = withStats.sumOf { it.second.playCount }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ParentInsights())
+
+    val downloadProgress: StateFlow<Map<Long, Float>> = repo.downloads.progress
+
+    val filteredVideos: StateFlow<List<VideoEntity>> = combine(recommendedVideos, _searchQuery) { list, q ->
         val clean = q.trim()
         if (clean.isEmpty()) list
         else list.filter {
@@ -99,8 +180,41 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
 
     private var livePlaybackPosMs: Long = 0L
     private var lastSavedChannelPersistTimeMs: Long = 0L
+    private var playbackSession: PlaybackSession? = null
+
+    // ---- Sessão dos pais (liberada com o PIN, expira sozinha) ----
+    private val _parentUnlocked = MutableStateFlow(false)
+    val parentUnlocked: StateFlow<Boolean> = _parentUnlocked.asStateFlow()
+    private var parentTimeoutJob: Job? = null
+
+    // ---- Busca no YouTube (só pais) ----
+    private val _ytSearch = MutableStateFlow(YouTubeSearchUiState())
+    val ytSearch: StateFlow<YouTubeSearchUiState> = _ytSearch.asStateFlow()
+    private var ytSearchJob: Job? = null
+
+    private val tvPrefs = application.getSharedPreferences("kidtube_tv", android.content.Context.MODE_PRIVATE)
+    private val _lastTvName = MutableStateFlow(tvPrefs.getString(KEY_LAST_TV, null))
+    /** Nome da última TV usada no modo TV (para "Reconectar à …"). */
+    val lastTvName: StateFlow<String?> = _lastTvName.asStateFlow()
+    // Abriu o app com o Modo TV ligado, sem TV, mas já houve uma TV: também tenta reconectar
+    private val _tvConnectionLost = MutableStateFlow(
+        !isAndroidTv && repo.parentalPrefs.state.value.forceTvListOnlyMode &&
+            externalDisplay.value == null && tvPrefs.getString(KEY_LAST_TV, null) != null
+    )
+    /** Modo TV ligado e a TV caiu sem os pais desligarem: o app tenta reconectar na última. */
+    val tvConnectionLost: StateFlow<Boolean> = _tvConnectionLost.asStateFlow()
+    private var intentionalTvDisconnect = false
 
     init {
+        viewModelScope.launch {
+            repo.downloads.events.collect { msg ->
+                if (msg != null) {
+                    _feedbackMessage.value = msg
+                    repo.downloads.consumeEvent()
+                    refreshStorageSnapshot()
+                }
+            }
+        }
         viewModelScope.launch {
             repo.localVideosSizeBytes.collect { refreshStorageSnapshot() }
         }
@@ -110,7 +224,25 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         if (!isAndroidTv) {
             tvRemoteClient.startDiscovery()
         }
+        // Modo TV: lembra a última TV e percebe quando a conexão cai sem ninguém ter desligado
+        viewModelScope.launch {
+            var wasConnected = externalDisplay.value != null
+            externalDisplay.collect { display ->
+                if (display != null) {
+                    display.name?.takeIf { it.isNotBlank() }?.let { name ->
+                        _lastTvName.value = name
+                        tvPrefs.edit().putString(KEY_LAST_TV, name).apply()
+                    }
+                    _tvConnectionLost.value = false
+                } else if (wasConnected && parentalState.value.forceTvListOnlyMode && !intentionalTvDisconnect) {
+                    _tvConnectionLost.value = true
+                }
+                if (display == null) intentionalTvDisconnect = false
+                wasConnected = display != null
+            }
+        }
     }
+
 
     fun refreshStorageSnapshot() {
         _storageSnapshot.value = repo.getStorageSnapshot()
@@ -128,7 +260,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         _feedbackMessage.value = message
     }
 
-    fun playVideo(video: VideoEntity, queue: List<VideoEntity> = allVideos.value) {
+    fun playVideo(video: VideoEntity, queue: List<VideoEntity> = recommendedVideos.value) {
         flushActiveChannelState()
         _activeChannelId.value = null
         _initialSeekPositionMs.value = 0L
@@ -218,6 +350,8 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun playVideoInternal(video: VideoEntity, queue: List<VideoEntity>, startMs: Long) {
+        finishPlaybackSession()
+        playbackSession = PlaybackSession(video.id).apply { lastPosMs = startMs; maxPosMs = startMs }
         val pState = parentalState.value
         val hasExternalDisplay = externalDisplay.value != null
 
@@ -225,6 +359,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
             when {
                 hasExternalDisplay -> {
                     _currentVideo.value = video
+                    _playbackProgress.value = startMs to video.durationMs
                     _activeQueue.value = if (queue.isNotEmpty()) queue else listOf(video)
                     viewModelScope.launch { repo.recordWatchProgress(video.id, startMs, video.durationMs) }
                 }
@@ -262,6 +397,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         _currentVideo.value = video
+        _playbackProgress.value = startMs to video.durationMs
         _activeQueue.value = if (queue.isNotEmpty()) queue else listOf(video)
         viewModelScope.launch {
             repo.recordWatchProgress(video.id, startMs, video.durationMs)
@@ -273,8 +409,15 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         val queue = _activeQueue.value
         if (queue.isEmpty()) return
         val idx = queue.indexOfFirst { it.id == current.id }
-        val next = if (idx >= 0 && idx + 1 < queue.size) queue[idx + 1] else queue.firstOrNull()
         val chId = _activeChannelId.value
+        val next = if (chId != null) {
+            if (idx >= 0 && idx + 1 < queue.size) queue[idx + 1] else queue.firstOrNull()
+        } else {
+            // Fora dos canais, a fila automática pula vídeos marcados com "não gostei"
+            val st = stats.value
+            val ordered = if (idx >= 0) queue.drop(idx + 1) + queue.take(idx) else queue
+            ordered.firstOrNull { (st[it.id]?.rating ?: 0) >= 0 } ?: ordered.firstOrNull()
+        }
 
         if (chId != null && next != null) {
             val channel = playlists.value.firstOrNull { it.playlist.id == chId }
@@ -294,7 +437,26 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** O player avisou que o vídeo terminou: conta como "assistiu até o fim" e segue a fila. */
+    fun onVideoEnded() {
+        playbackSession?.ended = true
+        playNextInQueue()
+    }
+
+    private fun finishPlaybackSession() {
+        val s = playbackSession ?: return
+        playbackSession = null
+        if (!s.receivedProgress && !s.ended) return // não chegou a tocar (erro, só enviado à TV etc.)
+        val completed = s.ended || (s.durationMs > 0L && s.maxPosMs >= s.durationMs * 9 / 10)
+        val skipped = !completed && s.watchedMs < 20_000L &&
+            (s.durationMs <= 0L || s.watchedMs < s.durationMs / 2)
+        viewModelScope.launch {
+            repo.recordPlaybackSession(s.videoId, s.watchedMs, completed, skipped)
+        }
+    }
+
     fun closePlayer() {
+        finishPlaybackSession()
         flushActiveChannelState()
         _currentVideo.value = null
         _activeChannelId.value = null
@@ -310,7 +472,38 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         _isFullscreen.value = fullscreen
     }
 
+    // Comandos para o player que estiver tocando (mini-player do celular ou a TV via Miracast)
+    private val _playerCommands = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    /** Cada emissão alterna tocar/pausar no player ativo. */
+    val playerToggleRequests: SharedFlow<Unit> = _playerCommands.asSharedFlow()
+    private val _playerPlaying = MutableStateFlow(true)
+    val playerPlaying: StateFlow<Boolean> = _playerPlaying.asStateFlow()
+
+    // Posição/duração do vídeo atual (para a barra "tocando" e o controle da TV)
+    private val _playbackProgress = MutableStateFlow(0L to 0L)
+    val playbackProgress: StateFlow<Pair<Long, Long>> = _playbackProgress.asStateFlow()
+
+    fun togglePlayerPlayback() {
+        _playerCommands.tryEmit(Unit)
+    }
+
+    fun onPlayerPlayingChanged(playing: Boolean) {
+        _playerPlaying.value = playing
+    }
+
     fun onVideoProgress(videoId: Long, positionMs: Long, durationMs: Long) {
+        if (videoId != _currentVideo.value?.id) return // callback atrasado de um vídeo anterior
+        _playbackProgress.value = positionMs.coerceAtLeast(0L) to durationMs.coerceAtLeast(0L)
+        playbackSession?.takeIf { it.videoId == videoId }?.let { s ->
+            if (s.lastPosMs >= 0L) {
+                val delta = positionMs - s.lastPosMs
+                if (delta in 1..6_000) s.watchedMs += delta
+            }
+            s.lastPosMs = positionMs
+            s.maxPosMs = maxOf(s.maxPosMs, positionMs)
+            if (durationMs > 0L) s.durationMs = durationMs
+            if (positionMs > 0L) s.receivedProgress = true
+        }
         livePlaybackPosMs = positionMs.coerceAtLeast(0L)
         val chId = _activeChannelId.value
         val now = System.currentTimeMillis()
@@ -337,6 +530,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addYouTubeVideo(rawUrl: String, customTitle: String?, playlistId: Long?) {
+        touchParentSession()
         viewModelScope.launch {
             _isBusy.value = true
             val res = repo.addYouTubeVideo(
@@ -354,6 +548,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun importLocalVideos(uris: List<Uri>, customTitle: String?, playlistId: Long?) {
+        touchParentSession()
         if (uris.isEmpty()) return
         viewModelScope.launch {
             _isBusy.value = true
@@ -380,9 +575,10 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deleteVideo(videoId: Long) {
+        touchParentSession()
         viewModelScope.launch {
             if (_currentVideo.value?.id == videoId) {
-                _currentVideo.value = null
+                closePlayer()
             }
             repo.deleteVideo(videoId)
             refreshStorageSnapshot()
@@ -421,12 +617,14 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun moveVideoInPlaylist(playlistId: Long, videoId: Long, moveUp: Boolean) {
+        touchParentSession()
         viewModelScope.launch {
             repo.moveVideoInPlaylist(playlistId, videoId, moveUp)
         }
     }
 
     fun deletePlaylist(playlistId: Long) {
+        touchParentSession()
         viewModelScope.launch {
             if (_activeChannelId.value == playlistId) {
                 closePlayer()
@@ -436,6 +634,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun assignVideoToPlaylist(playlistId: Long, videoId: Long) {
+        touchParentSession()
         viewModelScope.launch {
             repo.addVideoToPlaylist(playlistId, videoId)
             _feedbackMessage.value = "Adicionado à programação do canal."
@@ -443,6 +642,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun removeVideoFromPlaylist(playlistId: Long, videoId: Long) {
+        touchParentSession()
         viewModelScope.launch {
             repo.removeVideoFromPlaylist(playlistId, videoId)
         }
@@ -452,6 +652,152 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repo.clearHistory()
             _feedbackMessage.value = "Histórico limpo."
+        }
+    }
+
+    // ---------- Gostei / não gostei ----------
+
+    fun rateVideo(videoId: Long, rating: Int) {
+        viewModelScope.launch {
+            val result = repo.toggleRating(videoId, rating)
+            _feedbackMessage.value = when (result) {
+                1 -> "Você gostou deste vídeo!"
+                -1 -> "Ok, vamos mostrar menos vídeos assim."
+                else -> null
+            }
+        }
+    }
+
+    fun clearKidStats() {
+        touchParentSession()
+        viewModelScope.launch {
+            repo.clearStats()
+            _feedbackMessage.value = "Curtidas e estatísticas apagadas."
+        }
+    }
+
+    // ---------- Downloads ----------
+
+    fun downloadVideo(videoId: Long) {
+        touchParentSession()
+        repo.startDownload(videoId)
+        _feedbackMessage.value = "Download iniciado. O vídeo continua tocando por streaming até terminar."
+    }
+
+    fun removeDownload(videoId: Long) {
+        touchParentSession()
+        viewModelScope.launch {
+            repo.removeDownload(videoId)
+            refreshStorageSnapshot()
+            _feedbackMessage.value = "Download apagado. O vídeo volta a tocar por streaming."
+        }
+    }
+
+    // ---------- Sessão dos pais ----------
+
+    /** Libera a área dos pais com o PIN (não destrava a fixação de tela da criança). */
+    fun unlockParent(pin: String): Boolean {
+        if (!repo.parentalPrefs.verifyPin(pin)) return false
+        _parentUnlocked.value = true
+        touchParentSession()
+        return true
+    }
+
+    /** Depois de criar a senha, o pai já entra liberado. */
+    fun unlockParentAfterSetup() {
+        _parentUnlocked.value = true
+        touchParentSession()
+    }
+
+    fun lockParent() {
+        parentTimeoutJob?.cancel()
+        _parentUnlocked.value = false
+    }
+
+    /** Cada ação dos pais renova o prazo; sem uso por 10 min, volta a pedir a senha. */
+    fun touchParentSession() {
+        if (!_parentUnlocked.value) return
+        parentTimeoutJob?.cancel()
+        parentTimeoutJob = viewModelScope.launch {
+            delay(PARENT_SESSION_TIMEOUT_MS)
+            _parentUnlocked.value = false
+        }
+    }
+
+    // ---------- Busca no YouTube (pais) ----------
+
+    fun searchYouTube(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        touchParentSession()
+        ytSearchJob?.cancel()
+        _ytSearch.value = YouTubeSearchUiState(query = clean, isLoading = true, searched = true)
+        ytSearchJob = viewModelScope.launch {
+            try {
+                val page = YouTubeService.search(clean)
+                _ytSearch.value = _ytSearch.value.copy(
+                    isLoading = false, results = page.results, nextPage = page.nextPage, error = null
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ytSearch.value = _ytSearch.value.copy(
+                    isLoading = false,
+                    error = "Não foi possível buscar no YouTube. Verifique a internet e tente de novo."
+                )
+            }
+        }
+    }
+
+    fun loadMoreYouTube() {
+        val state = _ytSearch.value
+        val next = state.nextPage ?: return
+        if (state.isLoading || state.isLoadingMore) return
+        touchParentSession()
+        _ytSearch.value = state.copy(isLoadingMore = true)
+        ytSearchJob = viewModelScope.launch {
+            try {
+                val page = YouTubeService.search(state.query, next)
+                val cur = _ytSearch.value
+                _ytSearch.value = cur.copy(
+                    isLoadingMore = false,
+                    results = (cur.results + page.results).distinctBy { it.videoId },
+                    nextPage = page.nextPage
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ytSearch.value = _ytSearch.value.copy(isLoadingMore = false, nextPage = null)
+            }
+        }
+    }
+
+    fun clearYouTubeSearch() {
+        ytSearchJob?.cancel()
+        _ytSearch.value = YouTubeSearchUiState()
+    }
+
+    /** Adiciona um resultado da busca ao catálogo; com [download] também baixa para tocar offline. */
+    fun addFromYouTubeSearch(result: YouTubeSearchResult, download: Boolean, playlistId: Long?) {
+        touchParentSession()
+        viewModelScope.launch {
+            val res = repo.addYouTubeVideo(
+                rawUrl = result.videoId,
+                playlistId = playlistId,
+                addedFrom = if (isAndroidTv) "TV_SEARCH" else "MOBILE_SEARCH",
+                download = download,
+                knownTitle = result.title,
+                knownChannel = result.channel,
+                knownThumbnailUrl = result.thumbnailUrl,
+                knownDurationMs = result.durationSec * 1000L
+            )
+            res.fold(
+                onSuccess = {
+                    _feedbackMessage.value = if (download) "Adicionado e baixando: ${it.title}"
+                    else "Adicionado (streaming): ${it.title}"
+                },
+                onFailure = { _feedbackMessage.value = it.message ?: "Erro ao adicionar vídeo." }
+            )
         }
     }
 
@@ -475,6 +821,7 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         repo.parentalPrefs.setKidLockActive(true)
+        lockParent()
         KioskLockController.enterLockTask(activity)
         _feedbackMessage.value = "Modo Criança travado. Só sai com a senha dos pais."
     }
@@ -487,8 +834,85 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
+    // Fixação solta de propósito (pais conectando a TV): não fixa de novo até o app voltar
+    private var lockSuspendedAt = 0L
+    private var pausedWhileSuspended = false
+
+    fun onHostPaused() {
+        if (lockSuspendedAt != 0L) pausedWhileSuspended = true
+    }
+
+    /**
+     * Trava ligada mas a fixação de tela foi desfeita (gesto Voltar + Recentes do Android,
+     * que não pede a senha dos pais): fixa de novo. Chamado ao voltar para o app e a cada
+     * instante enquanto ele está na frente.
+     */
+    fun reassertKidLock(activity: Activity, fromResume: Boolean = false) {
+        if (!parentalState.value.isKidLockActive) return
+        if (lockSuspendedAt != 0L) {
+            val expired = System.currentTimeMillis() - lockSuspendedAt > 120_000L
+            if ((fromResume && pausedWhileSuspended) || expired) {
+                lockSuspendedAt = 0L
+                pausedWhileSuspended = false
+            } else {
+                return
+            }
+        }
+        if (!KioskLockController.isInLockTaskMode(activity)) {
+            KioskLockController.enterLockTask(activity)
+        }
+    }
+
+    /**
+     * Pais (com senha) saem do modo Só TV. Se a trava estiver ligada, ela continua ligada:
+     * só o vídeo volta a aparecer no celular.
+     */
+    fun exitForceTvModeWithPin(pin: String): Boolean {
+        return disableTvModeWithPin(pin)
+    }
+
+    /**
+     * Para conectar a TV com a trava ligada: a fixação de tela impede abrir o Smart View,
+     * então os pais (com senha) soltam a fixação só durante a conexão; ao voltar para o
+     * app, [reassertKidLock] fixa de novo.
+     */
+    fun openMiracastWithPin(activity: Activity, pin: String): Boolean {
+        if (!repo.parentalPrefs.verifyPin(pin)) return false
+        lockSuspendedAt = System.currentTimeMillis()
+        pausedWhileSuspended = false
+        KioskLockController.exitLockTask(activity)
+        if (!openMiracastSettings()) lockSuspendedAt = 0L
+        return true
+    }
+
+    /** Liga o modo TV (sem senha: é mais restritivo). Sem TV conectada, já abre a lista de TVs. */
+    fun enableTvMode() {
+        setForceTvListOnlyMode(true)
+        if (externalDisplay.value == null) openMiracastSettings()
+    }
+
+    /**
+     * Pais desligam o modo TV de propósito: desliga, não tenta reconectar e, se a TV ainda
+     * estiver espelhando, abre o Smart View para tocar em "Desconectar".
+     */
+    fun disableTvModeWithPin(pin: String?): Boolean {
+        if (repo.parentalPrefs.hasPinConfigured() && (pin == null || !repo.parentalPrefs.verifyPin(pin))) return false
+        intentionalTvDisconnect = true
+        _tvConnectionLost.value = false
+        setForceTvListOnlyMode(false)
+        if (externalDisplay.value != null) {
+            openMiracastSettings()
+            _feedbackMessage.value = "Modo TV desligado. No Smart View, toque na TV para desconectar o espelhamento."
+        } else {
+            intentionalTvDisconnect = false
+            _feedbackMessage.value = "Modo TV desligado. O vídeo volta a tocar no celular."
+        }
+        return true
+    }
+
     fun setForceTvListOnlyMode(enabled: Boolean) {
         repo.parentalPrefs.setForceTvListOnlyMode(enabled)
+        if (!enabled) _tvConnectionLost.value = false
         if (enabled && !isAndroidTv && externalDisplay.value == null) {
             _currentVideo.value = null
         }
@@ -573,12 +997,18 @@ class KidsTvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    companion object {
+        private const val KEY_LAST_TV = "last_tv_name"
+        private const val PARENT_SESSION_TIMEOUT_MS = 10 * 60 * 1000L
+    }
+
     fun stopTvQrServer() {
         localServer?.stopServer()
         _tvQrState.value = TvQrSessionState(isRunning = false)
     }
 
     override fun onCleared() {
+        finishPlaybackSession()
         flushActiveChannelState()
         super.onCleared()
         displayMonitor.release()

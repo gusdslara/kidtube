@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.kidstv.app.data.db.VideoEntity
 import com.kidstv.app.data.repository.KidsTvRepository
+import com.kidstv.app.data.youtube.YouTubeService
 import com.kidstv.app.util.DeviceUtils
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +90,21 @@ class TvLocalServer(
                 method == Method.POST && uri == "/api/videos/youtube" -> {
                     if (!isAuthenticated(session)) return unauthorized()
                     handleAddYouTube(session)
+                }
+
+                method == Method.GET && uri == "/api/youtube/search" -> {
+                    if (!isAuthenticated(session)) return unauthorized()
+                    val q = session.parameters["q"]?.firstOrNull()?.trim().orEmpty()
+                    if (q.isEmpty()) return errorResponse(Response.Status.BAD_REQUEST, "Digite o que buscar.")
+                    handleYouTubeSearch(q)
+                }
+
+                method == Method.POST && uri == "/api/videos/download" -> {
+                    if (!isAuthenticated(session)) return unauthorized()
+                    val id = session.parameters["id"]?.firstOrNull()?.toLongOrNull()
+                        ?: return errorResponse(Response.Status.BAD_REQUEST, "ID inválido.")
+                    repository.startDownload(id)
+                    jsonResponse(Response.Status.OK, JSONObject().put("queued", true))
                 }
 
                 method == Method.POST && uri == "/api/videos/upload" -> {
@@ -247,18 +263,47 @@ class TvLocalServer(
         val url = body.optString("url")
         val title = body.optString("title").takeIf { it.isNotBlank() }
         val playlistId = if (body.isNull("playlistId")) null else body.optLong("playlistId", -1L).takeIf { it > 0L }
+        val download = body.optBoolean("download", false)
+        val fromSearch = body.has("durationSec")
         val result = runBlocking {
             repository.addYouTubeVideo(
                 rawUrl = url,
-                customTitle = title,
+                customTitle = if (fromSearch) null else title,
                 playlistId = playlistId,
-                addedFrom = "TV_QR_WEB"
+                addedFrom = "TV_QR_WEB",
+                download = download,
+                knownTitle = if (fromSearch) title else null,
+                knownChannel = body.optString("channel").takeIf { fromSearch && it.isNotBlank() },
+                knownThumbnailUrl = body.optString("thumbnailUrl").takeIf { fromSearch && it.startsWith("https://") },
+                knownDurationMs = body.optLong("durationSec", 0L) * 1000L
             )
         }
         return result.fold(
             onSuccess = { jsonResponse(Response.Status.OK, videoToJson(it)) },
             onFailure = { errorResponse(Response.Status.BAD_REQUEST, it.message ?: "URL inválida") }
         )
+    }
+
+    private fun handleYouTubeSearch(query: String): Response {
+        val page = runBlocking { YouTubeService.search(query) }
+        val arr = JSONArray()
+        runBlocking {
+            page.results.forEach { r ->
+                val existing = repository.getVideoByYoutubeId(r.videoId)
+                arr.put(
+                    JSONObject().apply {
+                        put("videoId", r.videoId)
+                        put("title", r.title)
+                        put("channel", r.channel ?: JSONObject.NULL)
+                        put("durationSec", r.durationSec)
+                        put("thumbnailUrl", r.thumbnailUrl ?: JSONObject.NULL)
+                        put("inCatalog", existing != null)
+                        put("downloaded", existing?.isDownloadedYouTube == true)
+                    }
+                )
+            }
+        }
+        return jsonResponse(Response.Status.OK, JSONObject().put("results", arr))
     }
 
     private fun handleUploadVideo(session: IHTTPSession): Response {
@@ -316,6 +361,7 @@ class TvLocalServer(
         put("youtubeId", v.youtubeId)
         put("fileSizeBytes", v.fileSizeBytes)
         put("durationMs", v.durationMs)
+        put("downloadStatus", v.downloadStatus.name)
     }
 
     private fun unauthorized(): Response =
