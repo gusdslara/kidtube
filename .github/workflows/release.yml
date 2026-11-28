@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag like v1.3.1 to build the APK and publish a GitHub Release with
+# SHA256SUMS.txt. The APK is attached only when the release keystore is set as
+# repository secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD); otherwise the maintainer uploads a
+# locally signed APK and the checksums are recomputed over all assets.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and attach to its release
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Release keystore
+        id: keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Create the release
+        run: |
+          rm -f keystore.properties
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            notes=docs/release-notes/$TAG.md
+            if [ -f "$notes" ]; then gh release create "$TAG" --title "KidTube $TAG" --notes-file "$notes" --verify-tag
+            else gh release create "$TAG" --title "KidTube $TAG" --generate-notes --verify-tag; fi
+          fi
+      - name: Attach the signed APK
+        if: steps.keystore.outputs.signed == 'true'
+        run: |
+          V=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | cut -d'"' -f2)
+          cp app/build/outputs/apk/release/app-release.apk "KidTube-$V.apk"
+          gh release upload "$TAG" "KidTube-$V.apk" --clobber
+      - name: SHA256SUMS.txt over every release asset
+        run: |
+          rm -rf sums && mkdir sums && cd sums
+          gh release download "$TAG" --skip-existing || true
+          rm -f SHA256SUMS.txt
+          if ls * >/dev/null 2>&1; then sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && gh release upload "$TAG" SHA256SUMS.txt --clobber; fi
