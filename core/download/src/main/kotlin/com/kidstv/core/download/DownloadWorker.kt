@@ -81,10 +81,10 @@ class DownloadWorker @AssistedInject constructor(
                         runCatching { notificationManager().notify(videoId.toInt(), notification(video.title, percent / 100f)) }
                     }
                 }
-                engine.fetch(videoUrl, videoSize, videoPart, maxBytes, onBytes)
+                engine.fetch(videoUrl, streams.userAgent, videoSize, videoPart, maxBytes, onBytes)
                 val file = storage.newVideoFile("yt_$ytId").also { out = it }
                 if (audioUrl != null) {
-                    engine.fetch(audioUrl, audioSize, audioPart, maxBytes, onBytes)
+                    engine.fetch(audioUrl, streams.userAgent, audioSize, audioPart, maxBytes, onBytes)
                     engine.mux(videoPart, audioPart, file)
                 } else {
                     videoPart.copyTo(file, overwrite = true)

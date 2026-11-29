@@ -38,8 +38,18 @@ class YouTubeClientLiveTest {
             is ResolvedStreams.Muxed -> listOf(download.url)
             is ResolvedStreams.Hls -> listOf(download.url)
         }
+        // and the player's streams too, with the User-Agent the player sends
+        val playUrls = when (play) {
+            is ResolvedStreams.Split -> listOf(play.videoUrl, play.audioUrl)
+            is ResolvedStreams.Muxed -> listOf(play.url)
+            is ResolvedStreams.Hls -> listOf(play.url)
+        }
+        playUrls.forEach { url ->
+            val code = OkHttpClient().newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-1023").header("User-Agent", play.userAgent).build()).execute().use { it.code }
+            assertTrue("play HTTP $code", code == 206 || code == 200)
+        }
         urls.forEach { url ->
-            val code = OkHttpClient().newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-1023").build()).execute().use { it.code }
+            val code = OkHttpClient().newCall(okhttp3.Request.Builder().url(url).header("Range", "bytes=0-1023").header("User-Agent", download.userAgent).build()).execute().use { it.code }
             assertTrue("HTTP $code for $url", code == 206 || code == 200)
         }
     }

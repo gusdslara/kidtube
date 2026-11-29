@@ -102,7 +102,7 @@ internal class AppClientFallback(private val http: OkHttpClient) {
                 name = "IOS",
                 id = 5,
                 version = "20.10.4",
-                userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                userAgent = StreamSource.APP_CLIENT_IOS.userAgent,
                 source = StreamSource.APP_CLIENT_IOS,
                 extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82")
             ),
@@ -110,7 +110,7 @@ internal class AppClientFallback(private val http: OkHttpClient) {
                 name = "ANDROID",
                 id = 3,
                 version = "20.10.38",
-                userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
+                userAgent = StreamSource.APP_CLIENT_ANDROID.userAgent,
                 source = StreamSource.APP_CLIENT_ANDROID,
                 extra = mapOf("androidSdkVersion" to 30, "osName" to "Android", "osVersion" to "11")
             )

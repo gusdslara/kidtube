@@ -6,6 +6,9 @@ sealed interface ResolvedStreams {
     val height: Int
     val source: StreamSource
 
+    /** User-Agent to send when fetching these URLs. */
+    val userAgent: String get() = source.userAgent
+
     /** Wall-clock time (ms) when googlevideo stops accepting these URLs. */
     val expiresAtMs: Long
 
@@ -42,7 +45,16 @@ sealed interface ResolvedStreams {
     }
 }
 
-enum class StreamSource { NEWPIPE, APP_CLIENT_IOS, APP_CLIENT_ANDROID }
+/**
+ * Who unlocked the URLs. googlevideo checks that media requests come from the same kind of client
+ * that asked for them (an iOS-client URL fetched with a browser User-Agent answers 403), so the
+ * player and the downloader send [userAgent].
+ */
+enum class StreamSource(val userAgent: String) {
+    NEWPIPE("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"),
+    APP_CLIENT_IOS("com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"),
+    APP_CLIENT_ANDROID("com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip")
+}
 
 /** What the stream is for: playback can use any codec ExoPlayer handles, downloads need MP4/M4A. */
 enum class StreamPurpose { PLAYBACK, DOWNLOAD }

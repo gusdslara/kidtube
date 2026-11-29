@@ -33,6 +33,7 @@ import com.kidstv.core.player.PlaybackManager
 import com.kidstv.core.player.mirror.TvMirrorPresentation
 import com.kidstv.core.player.ui.PlayerViewModel
 import com.kidstv.feature.parents.ParentsViewModel
+import com.kidstv.feature.parents.ProvideYouTubeLoader
 import com.kidstv.feature.phone.MobileAppShell
 import com.kidstv.feature.remote.TvConnection
 import com.kidstv.feature.tv.TvAppShell
@@ -123,7 +124,10 @@ class MainActivity : ComponentActivity() {
                     pendingImport = title to channelId
                     pickVideos.launch(arrayOf("video/*"))
                 }
-                if (isAndroidTv) TvAppShell(onPickLocalVideos = pickHandler) else MobileAppShell(onPickLocalVideos = pickHandler)
+                // The parents' search previews and "Watch" page load through this, on phone and TV.
+                ProvideYouTubeLoader {
+                    if (isAndroidTv) TvAppShell(onPickLocalVideos = pickHandler) else MobileAppShell(onPickLocalVideos = pickHandler)
+                }
             }
         }
     }

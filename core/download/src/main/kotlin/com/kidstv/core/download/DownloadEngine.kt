@@ -27,7 +27,7 @@ class DownloadEngine @Inject constructor(
      * Downloads [url] into [dest] in 8 MB ranges (YouTube throttles whole-file requests).
      * A partial file from an earlier attempt of the same size is resumed, not restarted.
      */
-    suspend fun fetch(url: String, knownSize: Long, dest: File, maxBytes: Long, onBytes: (Long) -> Unit) {
+    suspend fun fetch(url: String, userAgent: String, knownSize: Long, dest: File, maxBytes: Long, onBytes: (Long) -> Unit) {
         val sizeTag = File(dest.path + ".len")
         val resumable = knownSize > 0 && dest.exists() && sizeTag.exists() && sizeTag.readText().toLongOrNull() == knownSize
         if (!resumable) {
@@ -43,7 +43,7 @@ class DownloadEngine @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 val end = if (total > 0L) minOf(position + CHUNK - 1, total - 1) else position + CHUNK - 1
                 val request = Request.Builder().url(url)
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", userAgent)
                     .header("Range", "bytes=$position-$end")
                     .build()
                 var attempt = 0

@@ -15,8 +15,10 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.kidstv.core.youtube.ResolvedStreams
+import com.kidstv.core.youtube.StreamSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
@@ -24,29 +26,36 @@ import okhttp3.OkHttpClient
 /** Builds ExoPlayer sources for our resolved YouTube streams and for files on the device. */
 @OptIn(UnstableApi::class)
 @Singleton
-class MediaSources @Inject constructor(@param:ApplicationContext context: Context, http: OkHttpClient) {
-    private val dataSource: DataSource.Factory =
-        DefaultDataSource.Factory(context, OkHttpDataSource.Factory(http).setUserAgent(USER_AGENT))
+class MediaSources @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val http: OkHttpClient
+) {
+    private val factories = ConcurrentHashMap<String, DataSource.Factory>()
+
+    /** One data source per User-Agent: googlevideo wants the UA of the client that unlocked the URL. */
+    private fun dataSource(userAgent: String): DataSource.Factory = factories.getOrPut(userAgent) {
+        DefaultDataSource.Factory(context, ChunkedDataSource.Factory(OkHttpDataSource.Factory(http).setUserAgent(userAgent)))
+    }
 
     /** [withAudio] false: video track only (muted previews skip downloading the audio). */
-    fun create(streams: ResolvedStreams, withAudio: Boolean = true): MediaSource = when (streams) {
-        is ResolvedStreams.Muxed -> progressive(streams.url.toUri())
+    fun create(streams: ResolvedStreams, withAudio: Boolean = true): MediaSource {
+        val ua = streams.userAgent
+        return when (streams) {
+            is ResolvedStreams.Muxed -> progressive(streams.url.toUri(), ua)
 
-        is ResolvedStreams.Split -> if (withAudio) {
-            MergingMediaSource(true, true, progressive(streams.videoUrl.toUri()), progressive(streams.audioUrl.toUri()))
-        } else {
-            progressive(streams.videoUrl.toUri())
+            is ResolvedStreams.Split -> if (withAudio) {
+                MergingMediaSource(true, true, progressive(streams.videoUrl.toUri(), ua), progressive(streams.audioUrl.toUri(), ua))
+            } else {
+                progressive(streams.videoUrl.toUri(), ua)
+            }
+
+            is ResolvedStreams.Hls -> HlsMediaSource.Factory(dataSource(ua)).setAllowChunklessPreparation(true)
+                .createMediaSource(MediaItem.Builder().setUri(streams.url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
         }
-
-        is ResolvedStreams.Hls -> HlsMediaSource.Factory(dataSource).setAllowChunklessPreparation(true)
-            .createMediaSource(MediaItem.Builder().setUri(streams.url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
     }
 
-    fun file(path: String): MediaSource = progressive(Uri.fromFile(File(path)))
+    fun file(path: String): MediaSource = progressive(Uri.fromFile(File(path)), StreamSource.NEWPIPE.userAgent)
 
-    private fun progressive(uri: Uri): MediaSource = ProgressiveMediaSource.Factory(dataSource).createMediaSource(MediaItem.fromUri(uri))
-
-    companion object {
-        const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
-    }
+    private fun progressive(uri: Uri, userAgent: String): MediaSource =
+        ProgressiveMediaSource.Factory(dataSource(userAgent)).createMediaSource(MediaItem.fromUri(uri))
 }
