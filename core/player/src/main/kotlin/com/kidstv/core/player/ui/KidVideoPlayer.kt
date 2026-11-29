@@ -47,7 +47,7 @@ data class PlayerActions(
     val onRetry: () -> Unit,
     val onNext: () -> Unit,
     val onSelectVideo: (Video) -> Unit,
-    val onToggleFullscreen: (() -> Unit)? = null,
+    val onToggleFullscreen: (() -> Unit)? = null
 )
 
 /**
@@ -68,7 +68,7 @@ fun KidVideoPlayer(
     /** Mini-player: no touch controls, only the progress line. */
     compact: Boolean = false,
     /** On the TV nobody taps the error buttons: an unavailable video skips by itself. */
-    autoSkipOnError: Boolean = false,
+    autoSkipOnError: Boolean = false
 ) {
     val video = nowPlaying.video
     val latestNext by rememberUpdatedState(actions.onNext)
@@ -89,13 +89,15 @@ fun KidVideoPlayer(
                     CircularProgressIndicator(color = Color.White)
                 }
             }
+
             state.error != null -> PlayerErrorPanel(
                 message = state.error.message,
                 autoSkip = autoSkipOnError,
                 onRetry = actions.onRetry.takeUnless { state.error.unavailable },
                 onNext = actions.onNext,
-                compact = compact,
+                compact = compact
             )
+
             else -> {
                 if (state.phase == PlayerState.Phase.BUFFERING && !compact) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp))
@@ -111,7 +113,7 @@ fun KidVideoPlayer(
                     onSelectVideo = actions.onSelectVideo,
                     isFullscreen = isFullscreen,
                     onToggleFullscreen = actions.onToggleFullscreen,
-                    enabled = !compact,
+                    enabled = !compact
                 )
             }
         }
@@ -136,7 +138,7 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier) {
             }
         },
         update = { view -> if (view.player !== player) view.player = player },
-        onRelease = { view -> view.player = null },
+        onRelease = { view -> view.player = null }
     )
 }
 
@@ -144,7 +146,7 @@ fun PlayerSurface(player: Player, modifier: Modifier = Modifier) {
 private fun PlayerErrorPanel(message: String, autoSkip: Boolean, onRetry: (() -> Unit)?, onNext: () -> Unit, compact: Boolean) {
     Box(
         modifier = Modifier.fillMaxSize().background(Color(0xE60B0F17)).padding(16.dp),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = KidsColors.Warning, modifier = Modifier.size(36.dp))

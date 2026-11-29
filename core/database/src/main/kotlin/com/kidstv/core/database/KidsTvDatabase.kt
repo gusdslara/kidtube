@@ -34,10 +34,10 @@ internal class Converters {
         PlaylistEntity::class,
         PlaylistVideoCrossRef::class,
         WatchHistoryEntity::class,
-        VideoStatsEntity::class,
+        VideoStatsEntity::class
     ],
     version = 3,
-    exportSchema = true,
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class KidsTvDatabase : RoomDatabase() {
@@ -77,7 +77,7 @@ abstract class KidsTvDatabase : RoomDatabase() {
                         lastPlayedAt INTEGER NOT NULL,
                         FOREIGN KEY(videoId) REFERENCES videos(id) ON UPDATE NO ACTION ON DELETE CASCADE
                     )
-                    """.trimIndent(),
+                    """.trimIndent()
                 )
             }
         }

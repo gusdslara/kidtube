@@ -12,13 +12,13 @@ data class Channel(
     val lastVideoId: Long? = null,
     val lastPositionMs: Long = 0L,
     val lastWatchedAt: Long = 0L,
-    val createdAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 /** A channel with its videos in programme order. */
 data class ChannelWithVideos(
     val channel: Channel,
-    val videos: List<Video>,
+    val videos: List<Video>
 )
 
 object ChannelIcons {
@@ -37,7 +37,7 @@ object ChannelIcons {
         Option("palette", "Arte", 0xFFF97316),
         Option("science", "Ciência", 0xFF14B8A6),
         Option("sports", "Esportes", 0xFFEF4444),
-        Option("bedtime", "Dormir", 0xFF6366F1),
+        Option("bedtime", "Dormir", 0xFF6366F1)
     )
 
     fun colorForKey(iconKey: String): Long = OPTIONS.firstOrNull { it.key == iconKey }?.defaultColorHex ?: DEFAULT_COLOR

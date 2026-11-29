@@ -32,7 +32,7 @@ fun StreamPreviewPlayer(
     muted: Boolean,
     modifier: Modifier = Modifier,
     onReady: () -> Unit = {},
-    onError: (String) -> Unit = {},
+    onError: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val loader = LocalYouTubeLoader.current
@@ -72,6 +72,6 @@ fun StreamPreviewPlayer(
                 this.player = player
             }
         },
-        update = { view -> if (view.player !== player) view.player = player },
+        update = { view -> if (view.player !== player) view.player = player }
     )
 }

@@ -6,6 +6,9 @@ import android.net.nsd.NsdServiceInfo
 import com.kidstv.core.common.di.Dispatcher
 import com.kidstv.core.common.di.KidDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,9 +20,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
-import javax.inject.Inject
-import javax.inject.Singleton
 
 data class DiscoveredTv(val name: String, val baseUrl: String)
 
@@ -28,7 +28,7 @@ data class DiscoveredTv(val name: String, val baseUrl: String)
 class TvRemoteClient @Inject constructor(
     @param:ApplicationContext private val context: Context,
     http: OkHttpClient,
-    @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher,
+    @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher
 ) {
     private val client = http.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build()
     private var nsd: NsdManager? = null
@@ -61,7 +61,7 @@ class TvRemoteClient @Inject constructor(
                             val tv = DiscoveredTv(serviceInfo.serviceName, "http://$host:${serviceInfo.port}")
                             _discovered.update { list -> if (list.any { it.baseUrl == tv.baseUrl }) list else list + tv }
                         }
-                    },
+                    }
                 )
             }
         }

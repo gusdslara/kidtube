@@ -41,8 +41,8 @@ class DatabaseMigrationTest {
                     }
 
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-                },
-            ).build(),
+                }
+            ).build()
         )
         helper.writableDatabase.close()
         helper.close()
@@ -108,16 +108,16 @@ class DatabaseMigrationTest {
             "CREATE INDEX index_playlist_videos_videoId ON playlist_videos (videoId)",
             "CREATE INDEX index_playlist_videos_playlistId ON playlist_videos (playlistId)",
             "CREATE TABLE watch_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, videoId INTEGER NOT NULL, watchedAt INTEGER NOT NULL, lastPositionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, FOREIGN KEY(videoId) REFERENCES videos(id) ON UPDATE NO ACTION ON DELETE CASCADE )",
-            "CREATE UNIQUE INDEX index_watch_history_videoId ON watch_history (videoId)",
+            "CREATE UNIQUE INDEX index_watch_history_videoId ON watch_history (videoId)"
         )
         const val VIDEOS_V1 = "CREATE TABLE videos (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, channelOrAuthor TEXT, sourceType TEXT NOT NULL, youtubeId TEXT, youtubeUrl TEXT, localFilePath TEXT, thumbnailPathOrUrl TEXT, fileSizeBytes INTEGER NOT NULL, durationMs INTEGER NOT NULL, addedFrom TEXT NOT NULL, createdAt INTEGER NOT NULL)"
         val V1_SCHEMA = listOf(
             VIDEOS_V1,
-            "CREATE TABLE playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, createdAt INTEGER NOT NULL)",
+            "CREATE TABLE playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, createdAt INTEGER NOT NULL)"
         ) + SHARED
         val V2_SCHEMA = listOf(
             VIDEOS_V1,
-            "CREATE TABLE playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, channelNumber INTEGER NOT NULL, iconKey TEXT NOT NULL, colorHex INTEGER NOT NULL, lastVideoId INTEGER, lastPositionMs INTEGER NOT NULL, lastWatchedAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)",
+            "CREATE TABLE playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, channelNumber INTEGER NOT NULL, iconKey TEXT NOT NULL, colorHex INTEGER NOT NULL, lastVideoId INTEGER, lastPositionMs INTEGER NOT NULL, lastWatchedAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)"
         ) + SHARED
     }
 }

@@ -5,10 +5,10 @@ import com.kidstv.core.database.PlaylistEntity
 import com.kidstv.core.database.asModel
 import com.kidstv.core.model.ChannelIcons
 import com.kidstv.core.model.ChannelWithVideos
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
 /** Numbered channels (playlists) and their programme order. */
 @Singleton
@@ -35,8 +35,8 @@ class ChannelRepository @Inject constructor(private val dao: PlaylistDao) {
                 description = description.trim(),
                 channelNumber = number,
                 iconKey = iconKey,
-                colorHex = ChannelIcons.colorForKey(iconKey),
-            ),
+                colorHex = ChannelIcons.colorForKey(iconKey)
+            )
         )
     }
 

@@ -7,7 +7,7 @@ data class YouTubeVideoSummary(
     val channel: String?,
     val durationSec: Long,
     val thumbnailUrl: String?,
-    val viewCount: Long,
+    val viewCount: Long
 )
 
 /** Video page details for the parents' "Watch" screen. */
@@ -21,5 +21,5 @@ data class YouTubeVideoDetails(
     val uploadDate: String?,
     val durationSec: Long,
     val thumbnailUrl: String?,
-    val related: List<YouTubeVideoSummary>,
+    val related: List<YouTubeVideoSummary>
 )

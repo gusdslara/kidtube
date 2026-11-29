@@ -79,8 +79,15 @@ object Recommender {
 
             // 1) avaliação explícita
             when {
-                (s?.rating ?: 0) > 0 -> { score += 3.0; reasons += 3.0 to "Gostou" }
-                (s?.rating ?: 0) < 0 -> { score -= 6.0; reasons += 6.0 to "Não gostou" }
+                (s?.rating ?: 0) > 0 -> {
+                    score += 3.0
+                    reasons += 3.0 to "Gostou"
+                }
+
+                (s?.rating ?: 0) < 0 -> {
+                    score -= 6.0
+                    reasons += 6.0 to "Não gostou"
+                }
             }
 
             // 2) sinais implícitos
@@ -120,7 +127,11 @@ object Recommender {
                 if (now - v.createdAt < 3 * 24 * HOUR) score += 0.5
             } else {
                 val since = now - s.lastPlayedAt
-                if (since < 2 * HOUR) score -= 1.5 else if (since < 24 * HOUR) score -= 0.5
+                if (since < 2 * HOUR) {
+                    score -= 1.5
+                } else if (since < 24 * HOUR) {
+                    score -= 0.5
+                }
             }
 
             // 5) um pouco de variedade a cada dia, determinística

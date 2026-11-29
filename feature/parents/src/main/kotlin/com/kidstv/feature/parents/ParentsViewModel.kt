@@ -26,13 +26,13 @@ import com.kidstv.core.model.YouTubeVideoSummary
 import com.kidstv.core.player.PlaybackManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** The parents' area: catalog and channel management, downloads, storage, PIN and child lock. */
 @HiltViewModel
@@ -47,7 +47,7 @@ class ParentsViewModel @Inject constructor(
     private val playback: PlaybackManager,
     private val messages: UserMessages,
     storage: StorageRepository,
-    insights: CatalogInsights,
+    insights: CatalogInsights
 ) : ViewModel() {
     private val isTv = DeviceInfo.isAndroidTv(context)
 
@@ -71,7 +71,7 @@ class ParentsViewModel @Inject constructor(
         _isBusy.value = false
         result.fold(
             onSuccess = { messages.show("Adicionado: ${it.title}") },
-            onFailure = { messages.show(it.message ?: "Erro ao adicionar vídeo do YouTube.") },
+            onFailure = { messages.show(it.message ?: "Erro ao adicionar vídeo do YouTube.") }
         )
     }
 
@@ -82,10 +82,10 @@ class ParentsViewModel @Inject constructor(
             channelId = playlistId,
             addedFrom = if (isTv) AddedFrom.TV_SEARCH else AddedFrom.MOBILE_SEARCH,
             download = download,
-            known = KnownYouTubeMetadata(result.title, result.channel, result.thumbnailUrl, result.durationSec * 1000L),
+            known = KnownYouTubeMetadata(result.title, result.channel, result.thumbnailUrl, result.durationSec * 1000L)
         ).fold(
             onSuccess = { messages.show(if (download) "Adicionado e baixando: ${it.title}" else "Adicionado (streaming): ${it.title}") },
-            onFailure = { messages.show(it.message ?: "Erro ao adicionar vídeo.") },
+            onFailure = { messages.show(it.message ?: "Erro ao adicionar vídeo.") }
         )
     }
 
@@ -106,7 +106,7 @@ class ParentsViewModel @Inject constructor(
                     added > 0 && lastError == null -> "$added vídeo(s) importado(s) com sucesso!"
                     added > 0 -> "$added importado(s). Aviso: $lastError"
                     else -> lastError ?: "Não foi possível importar o vídeo."
-                },
+                }
             )
         }
     }
@@ -202,7 +202,9 @@ class ParentsViewModel @Inject constructor(
 
     private fun report(check: PinCheck): Boolean = when (check) {
         PinCheck.Ok -> true
+
         PinCheck.Wrong -> false
+
         is PinCheck.LockedOut -> {
             messages.show("Muitas tentativas erradas. Aguarde ${check.secondsLeft} s.")
             false

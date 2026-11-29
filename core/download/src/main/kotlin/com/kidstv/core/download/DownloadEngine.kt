@@ -5,23 +5,23 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import com.kidstv.core.data.storage.DeviceStorageManager
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** HTTP range downloads (resumable) and the MP4 mux of separate video and audio tracks. */
 @Singleton
 class DownloadEngine @Inject constructor(
     private val http: OkHttpClient,
-    private val storage: DeviceStorageManager,
+    private val storage: DeviceStorageManager
 ) {
     /**
      * Downloads [url] into [dest] in 8 MB ranges (YouTube throttles whole-file requests).

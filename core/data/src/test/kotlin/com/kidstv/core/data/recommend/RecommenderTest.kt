@@ -13,8 +13,12 @@ class RecommenderTest {
     private val old = now - 30L * 24 * 3600 * 1000
 
     private fun video(id: Long, title: String, channel: String) = Video(
-        id = id, title = title, channelOrAuthor = channel,
-        sourceType = VideoSourceType.YOUTUBE, youtubeId = "x$id", createdAt = old
+        id = id,
+        title = title,
+        channelOrAuthor = channel,
+        sourceType = VideoSourceType.YOUTUBE,
+        youtubeId = "x$id",
+        createdAt = old
     )
 
     private val dinoA = video(1, "Dinossauros gigantes", "Canal Dino")

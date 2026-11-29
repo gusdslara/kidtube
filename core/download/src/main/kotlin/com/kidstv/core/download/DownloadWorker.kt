@@ -9,7 +9,6 @@ import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
-import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.kidstv.core.data.repository.ParentalRepository
@@ -23,11 +22,11 @@ import com.kidstv.core.youtube.StreamResolver
 import com.kidstv.core.youtube.VideoUnavailableException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import java.io.File
-import java.io.IOException
 
 /**
  * Downloads one YouTube video (up to 720p, MP4) for offline play. Runs in the foreground with a
@@ -41,7 +40,7 @@ class DownloadWorker @AssistedInject constructor(
     private val parental: ParentalRepository,
     private val storage: DeviceStorageManager,
     private val resolver: StreamResolver,
-    private val engine: DownloadEngine,
+    private val engine: DownloadEngine
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -104,18 +103,14 @@ class DownloadWorker @AssistedInject constructor(
                         fileSizeBytes = file.length(),
                         thumbnailPathOrUrl = thumb ?: fresh.thumbnailPathOrUrl,
                         downloadStatus = DownloadStatus.DONE,
-                        downloadError = null,
-                    ),
+                        downloadError = null
+                    )
                 )
                 Result.success(workDataOf(KEY_MESSAGE to "Baixado: ${fresh.title}"))
             } catch (e: CancellationException) {
+                // Stopped by the system (WorkManager runs it again, resuming the .part files) or
+                // cancelled by the parents (the repository resets the status after the cancel).
                 out?.delete()
-                // Cancelled by the parents (or stopped by the system: WorkManager retries it).
-                if (isStopped && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP) {
-                    videoPart.delete()
-                    audioPart.delete()
-                    videos.setDownloadStatus(videoId, DownloadStatus.NONE)
-                }
                 throw e
             } catch (e: Exception) {
                 out?.delete()
@@ -163,7 +158,6 @@ class DownloadWorker @AssistedInject constructor(
     }
 
     private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(CHANNEL_ID, applicationContext.getString(R.string.download_channel_name), NotificationManager.IMPORTANCE_LOW)
             .apply { description = applicationContext.getString(R.string.download_channel_description) }
         notificationManager().createNotificationChannel(channel)

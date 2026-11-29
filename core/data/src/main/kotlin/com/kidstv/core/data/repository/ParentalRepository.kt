@@ -3,6 +3,8 @@ package com.kidstv.core.data.repository
 import com.kidstv.core.common.di.ApplicationScope
 import com.kidstv.core.datastore.ParentalSettingsDataSource
 import com.kidstv.core.model.ParentalSettings
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -10,14 +12,12 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Parental settings and PIN. [settings] is null until DataStore has been read once. */
 @Singleton
 class ParentalRepository @Inject constructor(
     private val source: ParentalSettingsDataSource,
-    @ApplicationScope scope: CoroutineScope,
+    @ApplicationScope scope: CoroutineScope
 ) {
     private val loaded: StateFlow<ParentalSettings?> = source.settings
         .stateIn(scope, SharingStarted.Eagerly, null)

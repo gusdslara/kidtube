@@ -16,7 +16,7 @@ sealed interface ResolvedStreams {
         val sizeBytes: Long,
         override val height: Int,
         override val source: StreamSource,
-        override val expiresAtMs: Long,
+        override val expiresAtMs: Long
     ) : ResolvedStreams
 
     /** Separate video-only and audio-only tracks, merged by the player or muxed after download. */
@@ -28,7 +28,7 @@ sealed interface ResolvedStreams {
         val audioSizeBytes: Long,
         override val height: Int,
         override val source: StreamSource,
-        override val expiresAtMs: Long,
+        override val expiresAtMs: Long
     ) : ResolvedStreams
 
     /** Live streams. */
@@ -36,7 +36,7 @@ sealed interface ResolvedStreams {
         override val videoId: String,
         val url: String,
         override val source: StreamSource,
-        override val expiresAtMs: Long,
+        override val expiresAtMs: Long
     ) : ResolvedStreams {
         override val height: Int get() = 0
     }

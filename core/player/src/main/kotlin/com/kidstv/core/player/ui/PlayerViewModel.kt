@@ -10,19 +10,19 @@ import com.kidstv.core.player.NowPlaying
 import com.kidstv.core.player.PlaybackManager
 import com.kidstv.core.player.PlayerState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
 
 /** Screen-side handle on the app's player: what is playing, its state and the child's actions. */
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val kidPlayer: KidPlayer,
-    private val playback: PlaybackManager,
+    private val playback: PlaybackManager
 ) : ViewModel() {
     val state: StateFlow<PlayerState> = kidPlayer.state
     val nowPlaying: StateFlow<NowPlaying?> = playback.nowPlaying
@@ -43,7 +43,7 @@ class PlayerViewModel @Inject constructor(
         onRetry = kidPlayer::retry,
         onNext = playback::playNext,
         onSelectVideo = playback::select,
-        onToggleFullscreen = onToggleFullscreen,
+        onToggleFullscreen = onToggleFullscreen
     )
 
     fun playVideo(video: Video, queue: List<Video>? = null) = if (queue == null) playback.play(video) else playback.play(video, queue)

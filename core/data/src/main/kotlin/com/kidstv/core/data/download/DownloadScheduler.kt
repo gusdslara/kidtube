@@ -12,7 +12,8 @@ interface DownloadScheduler {
 
     fun enqueue(videoId: Long)
 
-    fun cancel(videoId: Long)
+    /** Cancels and waits until the worker has stopped. */
+    suspend fun cancel(videoId: Long)
 
     /** Re-enqueues downloads that were queued or running when the app was killed. */
     suspend fun resumePending()

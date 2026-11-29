@@ -14,18 +14,18 @@ import com.kidstv.core.model.DownloadStatus
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.VideoSourceType
 import com.kidstv.core.youtube.YouTubeClient
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** What parents know about a YouTube video when adding it (skips a metadata request). */
 data class KnownYouTubeMetadata(
     val title: String,
     val channel: String?,
     val thumbnailUrl: String?,
-    val durationMs: Long,
+    val durationMs: Long
 )
 
 /** The family catalog: YouTube videos (streamed or downloaded) and files on the device. */
@@ -36,7 +36,7 @@ class VideoRepository @Inject constructor(
     private val storage: DeviceStorageManager,
     private val parental: ParentalRepository,
     private val downloads: DownloadScheduler,
-    private val youtube: YouTubeClient,
+    private val youtube: YouTubeClient
 ) {
     val videos: Flow<List<Video>> = videoDao.observeAll().map { list -> list.map { it.asModel() } }
 
@@ -60,7 +60,7 @@ class VideoRepository @Inject constructor(
         channelId: Long? = null,
         addedFrom: String = AddedFrom.MOBILE,
         download: Boolean = false,
-        known: KnownYouTubeMetadata? = null,
+        known: KnownYouTubeMetadata? = null
     ): Result<Video> {
         val videoId = YouTubeIds.extractVideoId(rawUrl)
             ?: return Result.failure(IllegalArgumentException("URL ou ID do YouTube inválido."))
@@ -84,7 +84,7 @@ class VideoRepository @Inject constructor(
             thumbnailPathOrUrl = meta?.thumbnailUrl ?: YouTubeIds.thumbnailUrl(videoId),
             durationMs = meta?.durationMs ?: 0L,
             addedFrom = addedFrom,
-            downloadStatus = if (download) DownloadStatus.QUEUED else DownloadStatus.NONE,
+            downloadStatus = if (download) DownloadStatus.QUEUED else DownloadStatus.NONE
         )
         val saved = video.copy(id = videoDao.insert(video.asEntity()))
         if (channelId != null) playlistDao.appendVideo(channelId, saved.id, System.currentTimeMillis())
@@ -108,7 +108,7 @@ class VideoRepository @Inject constructor(
             thumbnailPathOrUrl = imported.thumbnailPath,
             fileSizeBytes = imported.fileSizeBytes,
             durationMs = imported.durationMs,
-            addedFrom = addedFrom,
+            addedFrom = addedFrom
         )
         val saved = video.copy(id = videoDao.insert(video.asEntity()))
         if (channelId != null) playlistDao.appendVideo(channelId, saved.id, System.currentTimeMillis())
@@ -136,8 +136,8 @@ class VideoRepository @Inject constructor(
                 fileSizeBytes = 0L,
                 thumbnailPathOrUrl = video.youtubeId?.let(YouTubeIds::thumbnailUrl),
                 downloadStatus = DownloadStatus.NONE,
-                downloadError = null,
-            ).asEntity(),
+                downloadError = null
+            ).asEntity()
         )
     }
 

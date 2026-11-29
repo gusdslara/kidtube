@@ -1,21 +1,5 @@
 package com.kidstv.feature.tv
 
-import com.kidstv.core.model.StorageSnapshot
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.kidstv.core.common.DeviceInfo
-import com.kidstv.core.common.isDeviceOwner
-import com.kidstv.core.player.ui.KidVideoPlayer
-import com.kidstv.core.player.ui.PlayerViewModel
-import com.kidstv.feature.home.HomeViewModel
-import com.kidstv.feature.parents.ParentsViewModel
-import com.kidstv.feature.parents.YouTubeSearchViewModel
-import com.kidstv.feature.parents.ProvideYouTubeLoader
-import com.kidstv.feature.parents.YouTubeSearchUiState
-import com.kidstv.feature.parents.YouTubeSearchPanel
-import com.kidstv.feature.parents.ParentInsightsPanel
-import com.kidstv.core.model.ParentInsights
-import com.kidstv.feature.remote.TvPanelViewModel
-import com.kidstv.feature.remote.TvQrSessionState
 import android.app.Activity
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
@@ -92,8 +76,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.kidstv.core.common.DeviceInfo
+import com.kidstv.core.common.Formatters
+import com.kidstv.core.common.isDeviceOwner
+import com.kidstv.core.designsystem.KidTubeLogo
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.Channel
+import com.kidstv.core.model.ParentInsights
+import com.kidstv.core.model.StorageSnapshot
 import com.kidstv.core.model.VideoSourceType
+import com.kidstv.core.player.ui.KidVideoPlayer
+import com.kidstv.core.player.ui.PlayerViewModel
 import com.kidstv.core.ui.AddVideoDialog
 import com.kidstv.core.ui.CableTvGuideContent
 import com.kidstv.core.ui.ChannelEditorDialog
@@ -101,14 +95,20 @@ import com.kidstv.core.ui.ChannelLogoBadge
 import com.kidstv.core.ui.ChannelNumberJumpDialog
 import com.kidstv.core.ui.FeedVideoCard
 import com.kidstv.core.ui.HorizontalVideoCard
-import com.kidstv.core.designsystem.KidTubeLogo
 import com.kidstv.core.ui.LocalDownloadProgress
-import com.kidstv.core.ui.RatingButtons
 import com.kidstv.core.ui.PinDialog
+import com.kidstv.core.ui.RatingButtons
 import com.kidstv.core.ui.StorageStatusCard
 import com.kidstv.core.ui.formatChannelNumber
-import com.kidstv.core.designsystem.KidsColors
-import com.kidstv.core.common.Formatters
+import com.kidstv.feature.home.HomeViewModel
+import com.kidstv.feature.parents.ParentInsightsPanel
+import com.kidstv.feature.parents.ParentsViewModel
+import com.kidstv.feature.parents.ProvideYouTubeLoader
+import com.kidstv.feature.parents.YouTubeSearchPanel
+import com.kidstv.feature.parents.YouTubeSearchUiState
+import com.kidstv.feature.parents.YouTubeSearchViewModel
+import com.kidstv.feature.remote.TvPanelViewModel
+import com.kidstv.feature.remote.TvQrSessionState
 import kotlinx.coroutines.delay
 
 private enum class TvSection(val label: String) {
@@ -134,7 +134,7 @@ fun TvAppShell(
     parents: ParentsViewModel = hiltViewModel(),
     searchVm: YouTubeSearchViewModel = hiltViewModel(),
     playerVm: PlayerViewModel = hiltViewModel(),
-    tvPanel: TvPanelViewModel = hiltViewModel(),
+    tvPanel: TvPanelViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -222,547 +222,554 @@ fun TvAppShell(
                 playerVm.nextChannel()
                 true
             }
+
             AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> {
                 playerVm.previousChannel()
                 true
             }
+
             in AndroidKeyEvent.KEYCODE_0..AndroidKeyEvent.KEYCODE_9 -> {
                 val digit = (native.keyCode - AndroidKeyEvent.KEYCODE_0).toString()
                 if (typedChannelDigits.length < 3) typedChannelDigits += digit
                 true
             }
+
             in AndroidKeyEvent.KEYCODE_NUMPAD_0..AndroidKeyEvent.KEYCODE_NUMPAD_9 -> {
                 val digit = (native.keyCode - AndroidKeyEvent.KEYCODE_NUMPAD_0).toString()
                 if (typedChannelDigits.length < 3) typedChannelDigits += digit
                 true
             }
+
             else -> false
         }
     }
 
     CompositionLocalProvider(LocalDownloadProgress provides downloadProgress) {
-    Box(modifier = Modifier.fillMaxSize().then(remoteKeyModifier)) {
-        // TV Fullscreen Player + Cable TV OSD + Bottom Horizontal Programming Strip
-        if (currentVideo != null) {
-            val video = currentVideo!!
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            ) {
-                nowPlaying?.let { np ->
-                    KidVideoPlayer(
-                        player = playerVm.player,
-                        state = playerState,
-                        nowPlaying = np,
-                        actions = playerVm.actions(onToggleFullscreen = { showBottomQueue = !showBottomQueue }),
-                        isFullscreen = true,
-                        modifier = Modifier.fillMaxSize(),
-                        showTitle = false,
-                    )
-                }
-
-                // Top Cable TV OSD Bar
-                Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
+        Box(modifier = Modifier.fillMaxSize().then(remoteKeyModifier)) {
+            // TV Fullscreen Player + Cable TV OSD + Bottom Horizontal Programming Strip
+            if (currentVideo != null) {
+                val video = currentVideo!!
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
+                        .fillMaxSize()
+                        .background(Color.Black)
                 ) {
-                    Row(
+                    nowPlaying?.let { np ->
+                        KidVideoPlayer(
+                            player = playerVm.player,
+                            state = playerState,
+                            nowPlaying = np,
+                            actions = playerVm.actions(onToggleFullscreen = { showBottomQueue = !showBottomQueue }),
+                            isFullscreen = true,
+                            modifier = Modifier.fillMaxSize(),
+                            showTitle = false
+                        )
+                    }
+
+                    // Top Cable TV OSD Bar
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
                         modifier = Modifier
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            if (activeChannel != null) {
-                                ChannelLogoBadge(
-                                    channelNumber = activeChannel.channel.channelNumber,
-                                    iconKey = activeChannel.channel.iconKey,
-                                    colorHex = activeChannel.channel.colorHex,
-                                    size = 44.dp
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = if (activeChannel != null) {
-                                        "CH ${formatChannelNumber(activeChannel.channel.channelNumber)} • ${activeChannel.channel.name}"
-                                    } else {
-                                        video.title
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = if (activeChannel != null) {
-                                        if (initialSeekPos > 1000L) {
-                                            "${video.title} • Continuando de ${Formatters.formatDuration(initialSeekPos)}"
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (activeChannel != null) {
+                                    ChannelLogoBadge(
+                                        channelNumber = activeChannel.channel.channelNumber,
+                                        iconKey = activeChannel.channel.iconKey,
+                                        colorHex = activeChannel.channel.colorHex,
+                                        size = 44.dp
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = if (activeChannel != null) {
+                                            "CH ${formatChannelNumber(activeChannel.channel.channelNumber)} • ${activeChannel.channel.name}"
                                         } else {
                                             video.title
-                                        }
-                                    } else {
-                                        video.channelOrAuthor ?: "KidTube"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = KidsColors.Primary
-                                )
-                            }
-                        }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            RatingButtons(
-                                rating = stats[video.id]?.rating ?: 0,
-                                onLike = { home.rateVideo(video.id, 1) },
-                                onDislike = { home.rateVideo(video.id, -1) },
-                                buttonSize = 44.dp
-                            )
-                            if (playlists.any { it.videos.isNotEmpty() }) {
-                                OutlinedButton(onClick = { playerVm.previousChannel() }) {
-                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = null)
-                                    Text("Canal -")
-                                }
-                                OutlinedButton(onClick = { showDialpadDialog = true }) {
-                                    Icon(Icons.Rounded.Dialpad, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Nº Canal")
-                                }
-                                OutlinedButton(onClick = { playerVm.nextChannel() }) {
-                                    Text("Canal +")
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = null)
-                                }
-                            }
-                            OutlinedButton(onClick = { showBottomQueue = !showBottomQueue }) {
-                                Text(if (showBottomQueue) "Ocultar guia" else "Programação")
-                            }
-                            OutlinedButton(onClick = { playerVm.closePlayer() }) {
-                                Icon(Icons.Rounded.Close, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("Guia")
-                            }
-                        }
-                    }
-                }
-
-                // Bottom Horizontal Programming Shelf
-                if (showBottomQueue && activeQueue.isNotEmpty()) {
-                    Surface(
-                        color = Color(0xCC0B0F17),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                            Text(
-                                text = if (activeChannel != null) {
-                                    "Programação do Canal ${formatChannelNumber(activeChannel.channel.channelNumber)}"
-                                } else {
-                                    "Mais para assistir"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = KidsColors.Primary,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
-                            )
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 24.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                items(activeQueue, key = { it.id }) { item ->
-                                    HorizontalVideoCard(
-                                        video = item,
-                                        isSelected = item.id == video.id,
-                                        onClick = {
-                                            if (activeChannel != null) {
-                                                playerVm.tuneChannel(activeChannel, explicitVideo = item, explicitStartMs = 0L)
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = if (activeChannel != null) {
+                                            if (initialSeekPos > 1000L) {
+                                                "${video.title} • Continuando de ${Formatters.formatDuration(initialSeekPos)}"
                                             } else {
-                                                playerVm.playVideo(item, activeQueue)
+                                                video.title
                                             }
-                                        }
+                                        } else {
+                                            video.channelOrAuthor ?: "KidTube"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = KidsColors.Primary
                                     )
                                 }
                             }
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                RatingButtons(
+                                    rating = stats[video.id]?.rating ?: 0,
+                                    onLike = { home.rateVideo(video.id, 1) },
+                                    onDislike = { home.rateVideo(video.id, -1) },
+                                    buttonSize = 44.dp
+                                )
+                                if (playlists.any { it.videos.isNotEmpty() }) {
+                                    OutlinedButton(onClick = { playerVm.previousChannel() }) {
+                                        Icon(Icons.Rounded.SkipPrevious, contentDescription = null)
+                                        Text("Canal -")
+                                    }
+                                    OutlinedButton(onClick = { showDialpadDialog = true }) {
+                                        Icon(Icons.Rounded.Dialpad, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Nº Canal")
+                                    }
+                                    OutlinedButton(onClick = { playerVm.nextChannel() }) {
+                                        Text("Canal +")
+                                        Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                                    }
+                                }
+                                OutlinedButton(onClick = { showBottomQueue = !showBottomQueue }) {
+                                    Text(if (showBottomQueue) "Ocultar guia" else "Programação")
+                                }
+                                OutlinedButton(onClick = { playerVm.closePlayer() }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Guia")
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom Horizontal Programming Shelf
+                    if (showBottomQueue && activeQueue.isNotEmpty()) {
+                        Surface(
+                            color = Color(0xCC0B0F17),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                                Text(
+                                    text = if (activeChannel != null) {
+                                        "Programação do Canal ${formatChannelNumber(activeChannel.channel.channelNumber)}"
+                                    } else {
+                                        "Mais para assistir"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = KidsColors.Primary,
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 24.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    items(activeQueue, key = { it.id }) { item ->
+                                        HorizontalVideoCard(
+                                            video = item,
+                                            isSelected = item.id == video.id,
+                                            onClick = {
+                                                if (activeChannel != null) {
+                                                    playerVm.tuneChannel(activeChannel, explicitVideo = item, explicitStartMs = 0L)
+                                                } else {
+                                                    playerVm.playVideo(item, activeQueue)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            // TV Main 10-foot UI
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(KidsColors.Background)
-            ) {
-                Surface(
-                    color = KidsColors.Surface,
+            } else {
+                // TV Main 10-foot UI
+                Row(
                     modifier = Modifier
-                        .width(236.dp)
                         .fillMaxSize()
+                        .background(KidsColors.Background)
                 ) {
-                    Column(
+                    Surface(
+                        color = KidsColors.Surface,
                         modifier = Modifier
+                            .width(236.dp)
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(bottom = 8.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            KidTubeLogo(emblemSize = 34.dp)
-                        }
-
-                        TvSection.entries.forEach { section ->
-                            val icon = when (section) {
-                                TvSection.CHANNELS -> Icons.Rounded.LiveTv
-                                TvSection.FEED -> Icons.Rounded.Home
-                                TvSection.SEARCH -> Icons.Rounded.Search
-                                TvSection.PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
-                                TvSection.HISTORY -> Icons.Rounded.History
-                                TvSection.YT_SEARCH -> Icons.Rounded.Search
-                                TvSection.INSIGHTS -> Icons.Rounded.ThumbUp
-                                TvSection.QR_SETUP -> Icons.Rounded.QrCode2
-                                TvSection.PARENTS -> if (parental.isKidLockActive) Icons.Rounded.Lock else Icons.Rounded.Settings
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            ) {
+                                KidTubeLogo(emblemSize = 34.dp)
                             }
-                            val selected = currentSection == section
+
+                            TvSection.entries.forEach { section ->
+                                val icon = when (section) {
+                                    TvSection.CHANNELS -> Icons.Rounded.LiveTv
+                                    TvSection.FEED -> Icons.Rounded.Home
+                                    TvSection.SEARCH -> Icons.Rounded.Search
+                                    TvSection.PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
+                                    TvSection.HISTORY -> Icons.Rounded.History
+                                    TvSection.YT_SEARCH -> Icons.Rounded.Search
+                                    TvSection.INSIGHTS -> Icons.Rounded.ThumbUp
+                                    TvSection.QR_SETUP -> Icons.Rounded.QrCode2
+                                    TvSection.PARENTS -> if (parental.isKidLockActive) Icons.Rounded.Lock else Icons.Rounded.Settings
+                                }
+                                val selected = currentSection == section
+                                Button(
+                                    onClick = {
+                                        when {
+                                            !section.parentOnly || parentUnlocked -> currentSection = section
+
+                                            !parental.hasPinConfigured -> {
+                                                pendingSectionAfterUnlock = section
+                                                showSetupPinDialog = true
+                                            }
+
+                                            else -> {
+                                                pendingSectionAfterUnlock = section
+                                                showParentPinDialog = true
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (selected) KidsColors.Primary else KidsColors.SurfaceVariant,
+                                        contentColor = if (selected) Color(0xFF041E2E) else KidsColors.TextPrimary
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(icon, contentDescription = null)
+                                        Text(section.label, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            if (parentUnlocked) {
+                                OutlinedButton(onClick = { parents.lockParent() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Sair da área dos pais")
+                                }
+                            }
+
                             Button(
                                 onClick = {
-                                    when {
-                                        !section.parentOnly || parentUnlocked -> currentSection = section
-                                        !parental.hasPinConfigured -> {
-                                            pendingSectionAfterUnlock = section
-                                            showSetupPinDialog = true
-                                        }
-                                        else -> {
-                                            pendingSectionAfterUnlock = section
-                                            showParentPinDialog = true
+                                    if (parental.isKidLockActive) {
+                                        pendingSectionAfterUnlock = null
+                                        showUnlockDialog = true
+                                    } else if (!parental.hasPinConfigured) {
+                                        showSetupPinDialog = true
+                                    } else if (activity != null) {
+                                        parents.activateKidLock(activity)
+                                        if (currentSection.parentOnly) {
+                                            currentSection = TvSection.CHANNELS
                                         }
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (selected) KidsColors.Primary else KidsColors.SurfaceVariant,
-                                    contentColor = if (selected) Color(0xFF041E2E) else KidsColors.TextPrimary
+                                    containerColor = if (parental.isKidLockActive) KidsColors.Warning else KidsColors.PrimaryContainer,
+                                    contentColor = if (parental.isKidLockActive) Color.Black else KidsColors.TextPrimary
                                 ),
-                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
+                                Icon(
+                                    imageVector = if (parental.isKidLockActive) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                    contentDescription = null
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (parental.isKidLockActive) "Destravar (PIN)" else "Travar TV")
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .padding(24.dp)
+                    ) {
+                        if (!feedback.isNullOrBlank()) {
+                            Surface(
+                                color = KidsColors.PrimaryContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(feedback!!, color = Color.White)
+                                    OutlinedButton(onClick = { home.clearFeedback() }) { Text("OK") }
+                                }
+                            }
+                        }
+
+                        when (currentSection) {
+                            TvSection.CHANNELS -> {
+                                CableTvGuideContent(
+                                    channels = playlists,
+                                    activeChannelId = activeChannelId,
+                                    canManage = canManage,
+                                    onTuneChannel = { ch -> playerVm.tuneChannel(ch) },
+                                    onTuneProgram = { ch, vid ->
+                                        playerVm.tuneChannel(ch, explicitVideo = vid, explicitStartMs = 0L)
+                                    },
+                                    onPreviousChannel = { playerVm.previousChannel() },
+                                    onNextChannel = { playerVm.nextChannel() },
+                                    onOpenDialpad = { showDialpadDialog = true },
+                                    onCreateChannel = { showCreateChannelDialog = true },
+                                    onEditChannel = { pl -> editingChannel = pl },
+                                    onMoveProgram = { plId, vidId, up -> parents.moveVideoInPlaylist(plId, vidId, up) },
+                                    onRemoveProgram = { plId, vidId -> parents.removeVideoFromPlaylist(plId, vidId) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            TvSection.FEED -> {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(icon, contentDescription = null)
-                                    Text(section.label, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        if (parentUnlocked) {
-                            OutlinedButton(onClick = { parents.lockParent() }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Sair da área dos pais")
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                if (parental.isKidLockActive) {
-                                    pendingSectionAfterUnlock = null
-                                    showUnlockDialog = true
-                                } else if (!parental.hasPinConfigured) {
-                                    showSetupPinDialog = true
-                                } else if (activity != null) {
-                                    parents.activateKidLock(activity)
-                                    if (currentSection.parentOnly) {
-                                        currentSection = TvSection.CHANNELS
+                                    Text("Para você", style = MaterialTheme.typography.headlineSmall)
+                                    if (canManage) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OutlinedButton(onClick = { currentSection = TvSection.QR_SETUP }) {
+                                                Icon(Icons.Rounded.QrCode2, contentDescription = null)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Configurar pelo Celular (QR)")
+                                            }
+                                            Button(onClick = { showAddDialog = true }) {
+                                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Adicionar aqui")
+                                            }
+                                        }
                                     }
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (parental.isKidLockActive) KidsColors.Warning else KidsColors.PrimaryContainer,
-                                contentColor = if (parental.isKidLockActive) Color.Black else KidsColors.TextPrimary
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = if (parental.isKidLockActive) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                                contentDescription = null
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (parental.isKidLockActive) "Destravar (PIN)" else "Travar TV")
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .padding(24.dp)
-                ) {
-                    if (!feedback.isNullOrBlank()) {
-                        Surface(
-                            color = KidsColors.PrimaryContainer,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(feedback!!, color = Color.White)
-                                OutlinedButton(onClick = { home.clearFeedback() }) { Text("OK") }
-                            }
-                        }
-                    }
-
-                    when (currentSection) {
-                        TvSection.CHANNELS -> {
-                            CableTvGuideContent(
-                                channels = playlists,
-                                activeChannelId = activeChannelId,
-                                canManage = canManage,
-                                onTuneChannel = { ch -> playerVm.tuneChannel(ch) },
-                                onTuneProgram = { ch, vid ->
-                                    playerVm.tuneChannel(ch, explicitVideo = vid, explicitStartMs = 0L)
-                                },
-                                onPreviousChannel = { playerVm.previousChannel() },
-                                onNextChannel = { playerVm.nextChannel() },
-                                onOpenDialpad = { showDialpadDialog = true },
-                                onCreateChannel = { showCreateChannelDialog = true },
-                                onEditChannel = { pl -> editingChannel = pl },
-                                onMoveProgram = { plId, vidId, up -> parents.moveVideoInPlaylist(plId, vidId, up) },
-                                onRemoveProgram = { plId, vidId -> parents.removeVideoFromPlaylist(plId, vidId) },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        TvSection.FEED -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Para você", style = MaterialTheme.typography.headlineSmall)
-                                if (canManage) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        OutlinedButton(onClick = { currentSection = TvSection.QR_SETUP }) {
-                                            Icon(Icons.Rounded.QrCode2, contentDescription = null)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Configurar pelo Celular (QR)")
-                                        }
-                                        Button(onClick = { showAddDialog = true }) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Adicionar aqui")
+                                Spacer(Modifier.height(16.dp))
+                                if (allVideos.isEmpty()) {
+                                    TvEmptyState(onOpenQr = { currentSection = TvSection.QR_SETUP })
+                                } else {
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Adaptive(minSize = 260.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        items(recommendedVideos, key = { it.id }) { video ->
+                                            FeedVideoCard(
+                                                video = video,
+                                                playlists = playlists,
+                                                canManage = canManage,
+                                                onPlay = { playerVm.playVideo(video, recommendedVideos) },
+                                                onAddToPlaylist = { plId -> parents.assignVideoToPlaylist(plId, video.id) },
+                                                onDelete = { parents.deleteVideo(video.id) },
+                                                onDownload = { parents.downloadVideo(video.id) },
+                                                onRemoveDownload = { parents.removeDownload(video.id) },
+                                                rating = stats[video.id]?.rating ?: 0
+                                            )
                                         }
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(16.dp))
-                            if (allVideos.isEmpty()) {
-                                TvEmptyState(onOpenQr = { currentSection = TvSection.QR_SETUP })
-                            } else {
+
+                            TvSection.SEARCH -> {
+                                Text("Pesquisar na TV", style = MaterialTheme.typography.headlineSmall)
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { home.updateSearchQuery(it) },
+                                    label = { Text("Digite para filtrar vídeos...") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(16.dp))
                                 LazyVerticalGrid(
                                     columns = GridCells.Adaptive(minSize = 260.dp),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    items(recommendedVideos, key = { it.id }) { video ->
+                                    items(videos, key = { it.id }) { video ->
                                         FeedVideoCard(
                                             video = video,
                                             playlists = playlists,
-                                            canManage = canManage,
-                                            onPlay = { playerVm.playVideo(video, recommendedVideos) },
-                                            onAddToPlaylist = { plId -> parents.assignVideoToPlaylist(plId, video.id) },
-                                            onDelete = { parents.deleteVideo(video.id) },
-                                            onDownload = { parents.downloadVideo(video.id) },
-                                            onRemoveDownload = { parents.removeDownload(video.id) },
-                                            rating = stats[video.id]?.rating ?: 0
+                                            canManage = false,
+                                            onPlay = { playerVm.playVideo(video, videos) }
                                         )
                                     }
                                 }
                             }
-                        }
 
-                        TvSection.SEARCH -> {
-                            Text("Pesquisar na TV", style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { home.updateSearchQuery(it) },
-                                label = { Text("Digite para filtrar vídeos...") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 260.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                items(videos, key = { it.id }) { video ->
-                                    FeedVideoCard(
-                                        video = video,
-                                        playlists = playlists,
-                                        canManage = false,
-                                        onPlay = { playerVm.playVideo(video, videos) }
-                                    )
-                                }
-                            }
-                        }
-
-                        TvSection.PLAYLISTS -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Playlists / Canais", style = MaterialTheme.typography.headlineSmall)
-                                if (canManage) {
-                                    Button(onClick = { showCreateChannelDialog = true }) { Text("Novo Canal / Playlist") }
-                                }
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(playlists, key = { it.channel.id }) { pwv ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            ChannelLogoBadge(
-                                                channelNumber = pwv.channel.channelNumber,
-                                                iconKey = pwv.channel.iconKey,
-                                                colorHex = pwv.channel.colorHex,
-                                                size = 38.dp
-                                            )
-                                            Text(
-                                                text = "CH ${formatChannelNumber(pwv.channel.channelNumber)} • ${pwv.channel.name} (${pwv.videos.size})",
-                                                style = MaterialTheme.typography.titleLarge
-                                            )
-                                            if (pwv.videos.isNotEmpty()) {
-                                                OutlinedButton(onClick = { playerVm.tuneChannel(pwv) }) {
-                                                    Text("Sintonizar canal")
-                                                }
-                                            }
-                                        }
-                                        if (pwv.videos.isEmpty()) {
-                                            Text("Sem vídeos nesta programação.", style = MaterialTheme.typography.bodySmall)
-                                        } else {
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                items(pwv.videos, key = { it.id }) { video ->
-                                                    HorizontalVideoCard(
-                                                        video = video,
-                                                        isSelected = false,
-                                                        onClick = {
-                                                            playerVm.tuneChannel(pwv, explicitVideo = video, explicitStartMs = 0L)
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        TvSection.HISTORY -> {
-                            Text("Histórico de Assistidos", style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.height(14.dp))
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 260.dp),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                items(history, key = { it.history.id }) { item ->
-                                    FeedVideoCard(
-                                        video = item.video,
-                                        playlists = playlists,
-                                        canManage = false,
-                                        onPlay = { playerVm.playVideo(item.video, recommendedVideos) }
-                                    )
-                                }
-                            }
-                        }
-
-                        TvSection.YT_SEARCH -> {
-                            Text("Buscar no YouTube (pais)", style = MaterialTheme.typography.headlineSmall)
-                            YouTubeSearchPanel(
-                                state = ytSearch,
-                                catalogByYoutubeId = catalogByYtId,
-                                playlists = playlists,
-                                interests = insights.interests,
-                                onSearch = { searchVm.searchYouTube(it) },
-                                onLoadMore = { searchVm.loadMoreYouTube() },
-                                onAdd = { result, download, plId -> parents.addFromYouTubeSearch(result, download, plId) },
-                                onDownloadExisting = { parents.downloadVideo(it) },
-                                onAddLink = { url, plId -> parents.addYouTubeVideo(url, null, plId) },
-                                onPickLocal = null,
-                                modifier = Modifier.fillMaxSize(),
-                                onActivity = { parents.touchParentSession() }
-                            )
-                        }
-
-                        TvSection.INSIGHTS -> {
-                            Text("O que a criança gostou", style = MaterialTheme.typography.headlineSmall)
-                            ParentInsightsPanel(
-                                insights = insights,
-                                onClearStats = { parents.clearKidStats() },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        TvSection.QR_SETUP -> {
-                            TvQrConfigurationScreen(
-                                hasPinConfigured = parental.hasPinConfigured,
-                                qrState = qrState,
-                                storage = storage,
-                                onRetry = { tvPanel.startTvQrServer() }
-                            )
-                        }
-
-                        TvSection.PARENTS -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Text("Configurações dos Pais (TV)", style = MaterialTheme.typography.headlineSmall)
-                                StorageStatusCard(
-                                    snapshot = storage,
-                                    onAdjustQuotaMb = { parents.updateStorageQuotaMb(it) }
-                                )
-                                Card(
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, KidsColors.Border),
-                                    colors = CardDefaults.cardColors(containerColor = KidsColors.Surface)
+                            TvSection.PLAYLISTS -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("Senha e Trava da TV", style = MaterialTheme.typography.titleMedium)
-                                        Text(
-                                            text = if (DeviceInfo.isDeviceOwner(context)) {
-                                                "Device Owner ativo: trava completa da Android TV habilitada."
-                                            } else {
-                                                "Trava por Fixação de Tela (LockTask) + bloqueio do botão Voltar e dos menus dos pais."
-                                            },
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            OutlinedButton(onClick = { showSetupPinDialog = true }) {
-                                                Text(if (parental.hasPinConfigured) "Alterar senha" else "Criar senha")
+                                    Text("Playlists / Canais", style = MaterialTheme.typography.headlineSmall)
+                                    if (canManage) {
+                                        Button(onClick = { showCreateChannelDialog = true }) { Text("Novo Canal / Playlist") }
+                                    }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    items(playlists, key = { it.channel.id }) { pwv ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                ChannelLogoBadge(
+                                                    channelNumber = pwv.channel.channelNumber,
+                                                    iconKey = pwv.channel.iconKey,
+                                                    colorHex = pwv.channel.colorHex,
+                                                    size = 38.dp
+                                                )
+                                                Text(
+                                                    text = "CH ${formatChannelNumber(pwv.channel.channelNumber)} • ${pwv.channel.name} (${pwv.videos.size})",
+                                                    style = MaterialTheme.typography.titleLarge
+                                                )
+                                                if (pwv.videos.isNotEmpty()) {
+                                                    OutlinedButton(onClick = { playerVm.tuneChannel(pwv) }) {
+                                                        Text("Sintonizar canal")
+                                                    }
+                                                }
                                             }
-                                            Button(onClick = { activity?.let { parents.activateKidLock(it) } }) {
-                                                Text("Ativar Trava na TV")
+                                            if (pwv.videos.isEmpty()) {
+                                                Text("Sem vídeos nesta programação.", style = MaterialTheme.typography.bodySmall)
+                                            } else {
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                    items(pwv.videos, key = { it.id }) { video ->
+                                                        HorizontalVideoCard(
+                                                            video = video,
+                                                            isSelected = false,
+                                                            onClick = {
+                                                                playerVm.tuneChannel(pwv, explicitVideo = video, explicitStartMs = 0L)
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            TvSection.HISTORY -> {
+                                Text("Histórico de Assistidos", style = MaterialTheme.typography.headlineSmall)
+                                Spacer(Modifier.height(14.dp))
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(minSize = 260.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    items(history, key = { it.history.id }) { item ->
+                                        FeedVideoCard(
+                                            video = item.video,
+                                            playlists = playlists,
+                                            canManage = false,
+                                            onPlay = { playerVm.playVideo(item.video, recommendedVideos) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            TvSection.YT_SEARCH -> {
+                                Text("Buscar no YouTube (pais)", style = MaterialTheme.typography.headlineSmall)
+                                YouTubeSearchPanel(
+                                    state = ytSearch,
+                                    catalogByYoutubeId = catalogByYtId,
+                                    playlists = playlists,
+                                    interests = insights.interests,
+                                    onSearch = { searchVm.searchYouTube(it) },
+                                    onLoadMore = { searchVm.loadMoreYouTube() },
+                                    onAdd = { result, download, plId -> parents.addFromYouTubeSearch(result, download, plId) },
+                                    onDownloadExisting = { parents.downloadVideo(it) },
+                                    onAddLink = { url, plId -> parents.addYouTubeVideo(url, null, plId) },
+                                    onPickLocal = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onActivity = { parents.touchParentSession() }
+                                )
+                            }
+
+                            TvSection.INSIGHTS -> {
+                                Text("O que a criança gostou", style = MaterialTheme.typography.headlineSmall)
+                                ParentInsightsPanel(
+                                    insights = insights,
+                                    onClearStats = { parents.clearKidStats() },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            TvSection.QR_SETUP -> {
+                                TvQrConfigurationScreen(
+                                    hasPinConfigured = parental.hasPinConfigured,
+                                    qrState = qrState,
+                                    storage = storage,
+                                    onRetry = { tvPanel.startTvQrServer() }
+                                )
+                            }
+
+                            TvSection.PARENTS -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Text("Configurações dos Pais (TV)", style = MaterialTheme.typography.headlineSmall)
+                                    StorageStatusCard(
+                                        snapshot = storage,
+                                        onAdjustQuotaMb = { parents.updateStorageQuotaMb(it) }
+                                    )
+                                    Card(
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, KidsColors.Border),
+                                        colors = CardDefaults.cardColors(containerColor = KidsColors.Surface)
+                                    ) {
+                                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text("Senha e Trava da TV", style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                text = if (DeviceInfo.isDeviceOwner(context)) {
+                                                    "Device Owner ativo: trava completa da Android TV habilitada."
+                                                } else {
+                                                    "Trava por Fixação de Tela (LockTask) + bloqueio do botão Voltar e dos menus dos pais."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                OutlinedButton(onClick = { showSetupPinDialog = true }) {
+                                                    Text(if (parental.hasPinConfigured) "Alterar senha" else "Criar senha")
+                                                }
+                                                Button(onClick = { activity?.let { parents.activateKidLock(it) } }) {
+                                                    Text("Ativar Trava na TV")
+                                                }
                                             }
                                         }
                                     }
@@ -772,29 +779,27 @@ fun TvAppShell(
                     }
                 }
             }
-        }
 
-        // Cable TV Numeric Channel Entry OSD (top-right corner when pressing 0-9 on remote)
-        if (typedChannelDigits.isNotEmpty()) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(2.dp, KidsColors.Primary),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(28.dp)
-            ) {
-                Text(
-                    text = "CH ${typedChannelDigits.padStart(2, '-')}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = KidsColors.Primary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                )
+            // Cable TV Numeric Channel Entry OSD (top-right corner when pressing 0-9 on remote)
+            if (typedChannelDigits.isNotEmpty()) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(2.dp, KidsColors.Primary),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(28.dp)
+                ) {
+                    Text(
+                        text = "CH ${typedChannelDigits.padStart(2, '-')}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = KidsColors.Primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                }
             }
         }
-    }
-
     }
 
     if (showAddDialog) {
@@ -849,7 +854,10 @@ fun TvAppShell(
             requireCurrentPin = parental.hasPinConfigured,
             title = if (parental.hasPinConfigured) "Alterar senha dos pais" else "Criar senha dos pais",
             subtitle = "Esta senha protege a TV e o acesso pelo QR Code do celular.",
-            onDismiss = { showSetupPinDialog = false; pendingSectionAfterUnlock = null },
+            onDismiss = {
+                showSetupPinDialog = false
+                pendingSectionAfterUnlock = null
+            },
             onConfirmSetup = { pin ->
                 val ok = parents.setupParentPin(pin)
                 if (ok) {
@@ -871,7 +879,10 @@ fun TvAppShell(
             isFirstTimeSetup = false,
             title = "Área dos pais",
             subtitle = "Digite a senha dos pais para buscar no YouTube, baixar vídeos e ver os gostos da criança.",
-            onDismiss = { showParentPinDialog = false; pendingSectionAfterUnlock = null },
+            onDismiss = {
+                showParentPinDialog = false
+                pendingSectionAfterUnlock = null
+            },
             onVerifyPin = { pin ->
                 val ok = parents.unlockParent(pin)
                 if (ok) {
@@ -889,7 +900,10 @@ fun TvAppShell(
             isFirstTimeSetup = false,
             title = "Senha dos pais",
             subtitle = "Digite a senha para destravar a TV.",
-            onDismiss = { showUnlockDialog = false; pendingSectionAfterUnlock = null },
+            onDismiss = {
+                showUnlockDialog = false
+                pendingSectionAfterUnlock = null
+            },
             onVerifyPin = { pin ->
                 val ok = activity?.let { parents.deactivateKidLockWithPin(it, pin) }
                     ?: parents.verifyParentPin(pin)

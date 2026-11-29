@@ -8,17 +8,17 @@ import com.kidstv.core.database.asEntity
 import com.kidstv.core.database.asModel
 import com.kidstv.core.model.HistoryItem
 import com.kidstv.core.model.VideoStats
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** Watch history and what the child liked, finished or skipped (never leaves the device). */
 @Singleton
 class WatchRepository @Inject constructor(
     private val historyDao: HistoryDao,
     private val statsDao: StatsDao,
-    private val videoDao: VideoDao,
+    private val videoDao: VideoDao
 ) {
     val history: Flow<List<HistoryItem>> = historyDao.observeRecent().map { list -> list.map { it.asModel() } }
 
@@ -32,8 +32,8 @@ class WatchRepository @Inject constructor(
                 videoId = videoId,
                 watchedAt = System.currentTimeMillis(),
                 lastPositionMs = positionMs.coerceAtLeast(0L),
-                durationMs = durationMs.coerceAtLeast(existing?.durationMs ?: 0L),
-            ),
+                durationMs = durationMs.coerceAtLeast(existing?.durationMs ?: 0L)
+            )
         )
     }
 
@@ -57,8 +57,8 @@ class WatchRepository @Inject constructor(
                 completedCount = current.completedCount + if (completed) 1 else 0,
                 skipCount = current.skipCount + if (skipped) 1 else 0,
                 totalWatchMs = current.totalWatchMs + watchedMs.coerceAtLeast(0L),
-                lastPlayedAt = System.currentTimeMillis(),
-            ).asEntity(),
+                lastPlayedAt = System.currentTimeMillis()
+            ).asEntity()
         )
     }
 

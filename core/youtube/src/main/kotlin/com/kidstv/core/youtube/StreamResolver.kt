@@ -1,10 +1,10 @@
 package com.kidstv.core.youtube
 
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Resolves and caches stream URLs until shortly before googlevideo expires them, so replaying a
@@ -21,7 +21,7 @@ class StreamResolver @Inject constructor(private val client: YouTubeClient) {
         videoId: String,
         maxHeight: Int,
         purpose: StreamPurpose = StreamPurpose.PLAYBACK,
-        nowMs: Long = System.currentTimeMillis(),
+        nowMs: Long = System.currentTimeMillis()
     ): ResolvedStreams {
         val key = Key(videoId, maxHeight, purpose)
         cache[key]?.takeIf { it.expiresAtMs - SAFETY_MS > nowMs }?.let { return it }

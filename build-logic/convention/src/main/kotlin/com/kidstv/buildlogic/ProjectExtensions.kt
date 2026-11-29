@@ -11,8 +11,8 @@ import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmCompilerOptions
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 internal val Project.libs: VersionCatalog
     get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -42,7 +42,6 @@ internal fun Project.configureAndroidCommon(android: CommonExtension) {
             warningsAsErrors = false
             abortOnError = true
             checkDependencies = false
-            baseline = file("lint-baseline.xml")
             disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
         }
     }
@@ -58,7 +57,7 @@ internal fun Project.configureKotlin() {
             (this as? KotlinJvmCompilerOptions)?.jvmTarget?.set(JvmTarget.JVM_17)
             optIn.addAll(
                 "kotlinx.coroutines.ExperimentalCoroutinesApi",
-                "kotlinx.coroutines.FlowPreview",
+                "kotlinx.coroutines.FlowPreview"
             )
             freeCompilerArgs.addAll("-Xconsistent-data-class-copy-visibility", "-Xannotation-default-target=param-property")
         }
@@ -66,6 +65,8 @@ internal fun Project.configureKotlin() {
 }
 
 internal fun Project.addUnitTestDependencies() {
+    // Small UI modules may have no JVM tests yet; that is not a misconfiguration.
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach { failOnNoDiscoveredTests.set(false) }
     dependencies {
         add("testImplementation", libs.lib("junit"))
         add("testImplementation", libs.lib("kotlinx-coroutines-test"))

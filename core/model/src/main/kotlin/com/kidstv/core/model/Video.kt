@@ -32,7 +32,7 @@ data class Video(
     val addedFrom: String = AddedFrom.MOBILE,
     val createdAt: Long = System.currentTimeMillis(),
     val downloadStatus: DownloadStatus = DownloadStatus.NONE,
-    val downloadError: String? = null,
+    val downloadError: String? = null
 ) {
     val isYouTube: Boolean get() = sourceType == VideoSourceType.YOUTUBE && !youtubeId.isNullOrBlank()
 

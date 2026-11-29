@@ -37,9 +37,9 @@ import com.kidstv.feature.phone.MobileAppShell
 import com.kidstv.feature.remote.TvConnection
 import com.kidstv.feature.tv.TvAppShell
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {

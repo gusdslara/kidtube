@@ -17,6 +17,8 @@ import com.kidstv.core.model.StreamQuality
 import com.kidstv.core.youtube.StreamResolver
 import com.kidstv.core.youtube.VideoUnavailableException
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,8 +33,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * The app's one video player. ExoPlayer plays our own extracted streams (no YouTube embed, so no
@@ -47,7 +47,7 @@ class KidPlayer @Inject constructor(
     private val resolver: StreamResolver,
     private val sources: MediaSources,
     private val parental: ParentalRepository,
-    @ApplicationScope appScope: CoroutineScope,
+    @ApplicationScope appScope: CoroutineScope
 ) {
     private val scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlayerState())
@@ -71,7 +71,7 @@ class KidPlayer @Inject constructor(
             .build().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                    true,
+                    true
                 )
                 setHandleAudioBecomingNoisy(true)
                 setWakeMode(C.WAKE_MODE_NETWORK)
@@ -85,8 +85,11 @@ class KidPlayer @Inject constructor(
         override fun onPlaybackStateChanged(playbackState: Int) {
             val phase = when (playbackState) {
                 Player.STATE_BUFFERING -> PlayerState.Phase.BUFFERING
+
                 Player.STATE_READY -> PlayerState.Phase.READY
+
                 Player.STATE_ENDED -> PlayerState.Phase.ENDED
+
                 else -> _state.value.phase.takeIf { it == PlayerState.Phase.RESOLVING || it == PlayerState.Phase.ERROR }
                     ?: PlayerState.Phase.IDLE
             }
@@ -123,11 +126,13 @@ class KidPlayer @Inject constructor(
         if (keepRequest == null && current == request) {
             when (_state.value.phase) {
                 PlayerState.Phase.ERROR, PlayerState.Phase.IDLE -> Unit
+
                 PlayerState.Phase.ENDED -> {
                     player.seekTo(startMs.coerceAtLeast(0L))
                     player.playWhenReady = true
                     return
                 }
+
                 else -> return // same video already loaded (e.g. inline -> fullscreen -> TV mirror)
             }
         }
@@ -197,7 +202,7 @@ class KidPlayer @Inject constructor(
         _state.update {
             it.copy(
                 positionMs = p.currentPosition.coerceAtLeast(0L),
-                durationMs = p.duration.takeIf { d -> d != C.TIME_UNSET }?.coerceAtLeast(0L) ?: it.durationMs,
+                durationMs = p.duration.takeIf { d -> d != C.TIME_UNSET }?.coerceAtLeast(0L) ?: it.durationMs
             )
         }
     }

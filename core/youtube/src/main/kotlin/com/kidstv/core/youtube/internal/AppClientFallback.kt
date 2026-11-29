@@ -1,6 +1,7 @@
 package com.kidstv.core.youtube.internal
 
 import com.kidstv.core.youtube.StreamSource
+import java.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,7 +18,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
 
 /**
  * Second opinion for videos NewPipe cannot play. YouTube refuses NewPipe's web client for some
@@ -34,7 +34,7 @@ internal class AppClientFallback(private val http: OkHttpClient) {
         val version: String,
         val userAgent: String,
         val source: StreamSource,
-        val extra: Map<String, Any>,
+        val extra: Map<String, Any>
     )
 
     /** A playable player-API answer from one client. */
@@ -47,7 +47,7 @@ internal class AppClientFallback(private val http: OkHttpClient) {
         val title: String,
         val author: String,
         val durationSec: Long,
-        val thumbnailUrl: String?,
+        val thumbnailUrl: String?
     )
 
     fun resolve(videoId: String): Answer? {
@@ -92,21 +92,28 @@ internal class AppClientFallback(private val http: OkHttpClient) {
     }
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+        private val json = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
 
         val CLIENTS = listOf(
             Client(
-                name = "IOS", id = 5, version = "20.10.4",
+                name = "IOS",
+                id = 5,
+                version = "20.10.4",
                 userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
                 source = StreamSource.APP_CLIENT_IOS,
-                extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
+                extra = mapOf("deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82")
             ),
             Client(
-                name = "ANDROID", id = 3, version = "20.10.38",
+                name = "ANDROID",
+                id = 3,
+                version = "20.10.38",
                 userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
                 source = StreamSource.APP_CLIENT_ANDROID,
-                extra = mapOf("androidSdkVersion" to 30, "osName" to "Android", "osVersion" to "11"),
-            ),
+                extra = mapOf("androidSdkVersion" to 30, "osName" to "Android", "osVersion" to "11")
+            )
         )
 
         /** Maps a player-API response to candidates; null unless YouTube says it is playable. */
@@ -127,7 +134,7 @@ internal class AppClientFallback(private val http: OkHttpClient) {
                 title = details?.string("title").orEmpty(),
                 author = details?.string("author").orEmpty(),
                 durationSec = details?.string("lengthSeconds")?.toLongOrNull() ?: 0L,
-                thumbnailUrl = thumbs?.lastOrNull()?.jsonObject?.string("url"),
+                thumbnailUrl = thumbs?.lastOrNull()?.jsonObject?.string("url")
             )
         }
 
@@ -156,11 +163,10 @@ internal class AppClientFallback(private val http: OkHttpClient) {
                 bitrate = f["bitrate"]?.jsonPrimitive?.longOrNull ?: 0L,
                 sizeBytes = f.string("contentLength")?.toLongOrNull() ?: -1L,
                 originalAudio = (f["audioTrack"] as? JsonObject)?.get("audioIsDefault")?.jsonPrimitive?.booleanOrNull ?: true,
-                drc = f["isDrc"]?.jsonPrimitive?.booleanOrNull ?: false,
+                drc = f["isDrc"]?.jsonPrimitive?.booleanOrNull ?: false
             )
         }
 
         private fun JsonObject.string(key: String): String? = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
     }
 }
-

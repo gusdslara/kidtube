@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -19,4 +20,8 @@ dependencies {
 
 dependencies {
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+}
+
+dependencies {
+    testImplementation(libs.robolectric)
 }

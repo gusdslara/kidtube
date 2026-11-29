@@ -10,7 +10,7 @@ import com.kidstv.core.youtube.ResolvedStreams
 data class YouTubeWatchInfo(
     val details: YouTubeVideoDetails,
     val preview: ResolvedStreams?,
-    val playback: ResolvedStreams?,
+    val playback: ResolvedStreams?
 ) {
     val title: String get() = details.title
     val channel: String? get() = details.channel

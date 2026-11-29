@@ -7,11 +7,11 @@ import android.hardware.display.DisplayManager
 import android.provider.Settings
 import android.view.Display
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Watches for a mirrored TV (Miracast / Smart View) connected as a second screen. */
 @Singleton
@@ -50,7 +50,7 @@ class ExternalDisplays @Inject constructor(@param:ApplicationContext private val
             Intent("android.settings.WIFI_DISPLAY_SETTINGS"),
             Intent("com.android.settings.WIFI_DISPLAY_SETTINGS"),
             Intent(Settings.ACTION_CAST_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
         )
         for (intent in intents) {
             try {

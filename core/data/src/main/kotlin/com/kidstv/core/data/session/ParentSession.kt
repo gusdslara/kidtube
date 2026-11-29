@@ -7,6 +7,9 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.kidstv.core.common.di.ApplicationScope
 import com.kidstv.core.data.repository.ParentalRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,9 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Result of a PIN check; [LockedOut] after too many wrong PINs in a row. */
 sealed interface PinCheck {
@@ -34,7 +34,7 @@ sealed interface PinCheck {
 class ParentSession @Inject constructor(
     @ApplicationContext context: Context,
     private val parental: ParentalRepository,
-    @ApplicationScope private val scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope
 ) {
     private val _unlocked = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()

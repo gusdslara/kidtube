@@ -21,7 +21,7 @@ class StreamSelectorTest {
         StreamCandidate(url("136"), Kind.VIDEO_ONLY, Container.MP4, "avc1.4d401f", 1280, 720, fps = 30),
         StreamCandidate(url("140"), Kind.AUDIO_ONLY, Container.MP4, "mp4a", bitrate = 128_000),
         StreamCandidate(url("251"), Kind.AUDIO_ONLY, Container.WEBM, "opus", bitrate = 160_000),
-        StreamCandidate(url("140-dub"), Kind.AUDIO_ONLY, Container.MP4, "mp4a", bitrate = 256_000, originalAudio = false),
+        StreamCandidate(url("140-dub"), Kind.AUDIO_ONLY, Container.MP4, "mp4a", bitrate = 256_000, originalAudio = false)
     )
 
     private fun select(max: Int, purpose: StreamPurpose = StreamPurpose.PLAYBACK) =
@@ -53,7 +53,7 @@ class StreamSelectorTest {
     fun verticalVideosUseTheShortSideAsQuality() {
         val shorts = listOf(
             StreamCandidate(url("v"), Kind.VIDEO_ONLY, Container.MP4, "avc1", 1080, 1920),
-            StreamCandidate(url("a"), Kind.AUDIO_ONLY, Container.MP4, "mp4a", bitrate = 1),
+            StreamCandidate(url("a"), Kind.AUDIO_ONLY, Container.MP4, "mp4a", bitrate = 1)
         )
         val r = StreamSelector.select("id", shorts, null, false, 1080, StreamPurpose.PLAYBACK, StreamSource.NEWPIPE, now)
         assertEquals(1080, r!!.height)

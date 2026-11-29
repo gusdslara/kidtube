@@ -9,19 +9,19 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.kidstv.core.common.di.Dispatcher
 import com.kidstv.core.common.di.KidDispatchers
 import com.kidstv.core.model.ParentalSettings
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Parental settings and the PIN hash, in DataStore (migrated from v1's SharedPreferences). */
 @Singleton
 class ParentalSettingsDataSource @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-    @param:Dispatcher(KidDispatchers.Default) private val cpu: CoroutineDispatcher,
+    @param:Dispatcher(KidDispatchers.Default) private val cpu: CoroutineDispatcher
 ) {
     val settings: Flow<ParentalSettings> = dataStore.data.map { p ->
         ParentalSettings(
@@ -31,7 +31,7 @@ class ParentalSettingsDataSource @Inject constructor(
             storageQuotaMb = p[Keys.STORAGE_QUOTA_MB] ?: ParentalSettings.DEFAULT_QUOTA_MB,
             pairedTvBaseUrl = p[Keys.PAIRED_TV_URL],
             lastTvName = p[Keys.LAST_TV_NAME],
-            mobileDataMaxHeight = p[Keys.MOBILE_MAX_HEIGHT] ?: ParentalSettings().mobileDataMaxHeight,
+            mobileDataMaxHeight = p[Keys.MOBILE_MAX_HEIGHT] ?: ParentalSettings().mobileDataMaxHeight
         )
     }
 

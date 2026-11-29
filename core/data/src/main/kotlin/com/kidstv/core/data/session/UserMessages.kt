@@ -1,10 +1,10 @@
 package com.kidstv.core.data.session
 
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Short messages for the snackbar, from anywhere (player, downloads, TV connection). */
 @Singleton

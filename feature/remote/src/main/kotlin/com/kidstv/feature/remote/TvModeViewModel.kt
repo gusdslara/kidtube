@@ -13,6 +13,7 @@ import com.kidstv.core.network.DiscoveredTv
 import com.kidstv.core.network.TvRemoteClient
 import com.kidstv.core.player.PlaybackManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** Phone side of "Watch on TV": TV mode, mirroring, pairing with a KidTube Android TV. */
 @HiltViewModel
@@ -31,7 +31,7 @@ class TvModeViewModel @Inject constructor(
     private val session: ParentSession,
     private val kidLock: KidLock,
     private val playback: PlaybackManager,
-    private val messages: UserMessages,
+    private val messages: UserMessages
 ) : ViewModel() {
     val externalDisplay: StateFlow<Display?> = connection.display
     val discoveredTvs: StateFlow<List<DiscoveredTv>> = remote.discovered
@@ -81,7 +81,7 @@ class TvModeViewModel @Inject constructor(
                 parental.setPairedTvBaseUrl(baseUrl)
                 messages.show("Conectado à Android TV ($baseUrl)!")
             },
-            onFailure = { messages.show(it.message ?: "Erro ao conectar na Android TV.") },
+            onFailure = { messages.show(it.message ?: "Erro ao conectar na Android TV.") }
         )
     }
 
@@ -92,7 +92,9 @@ class TvModeViewModel @Inject constructor(
 
     private suspend fun checkPin(pin: String): Boolean = when (val check = session.checkPin(pin)) {
         PinCheck.Ok -> true
+
         PinCheck.Wrong -> false
+
         is PinCheck.LockedOut -> {
             messages.show("Muitas tentativas erradas. Aguarde ${check.secondsLeft} s.")
             false

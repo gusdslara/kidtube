@@ -15,6 +15,7 @@ import com.kidstv.core.youtube.StreamPurpose
 import com.kidstv.core.youtube.StreamResolver
 import com.kidstv.core.youtube.YouTubeClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -24,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class YouTubeSearchUiState(
     val query: String = "",
@@ -33,7 +33,7 @@ data class YouTubeSearchUiState(
     val results: List<YouTubeVideoSummary> = emptyList(),
     val nextToken: String? = null,
     val error: String? = null,
-    val searched: Boolean = false,
+    val searched: Boolean = false
 )
 
 /** Parents-only YouTube search (the child never sees it) and the "Watch" page loader. */
@@ -42,7 +42,7 @@ class YouTubeSearchViewModel @Inject constructor(
     private val youtube: YouTubeClient,
     private val resolver: StreamResolver,
     private val sources: MediaSources,
-    private val session: ParentSession,
+    private val session: ParentSession
 ) : ViewModel(), YouTubeLoader {
     private val _state = MutableStateFlow(YouTubeSearchUiState())
     val state: StateFlow<YouTubeSearchUiState> = _state.asStateFlow()

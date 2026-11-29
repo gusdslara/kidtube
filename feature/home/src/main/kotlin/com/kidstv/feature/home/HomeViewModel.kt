@@ -14,6 +14,7 @@ import com.kidstv.core.model.Rating
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.VideoStats
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** What the child sees: the recommended feed, channels, history, likes; plus the app's snackbar. */
 @HiltViewModel
@@ -31,7 +31,7 @@ class HomeViewModel @Inject constructor(
     private val watch: WatchRepository,
     private val messages: UserMessages,
     insights: CatalogInsights,
-    downloads: DownloadScheduler,
+    downloads: DownloadScheduler
 ) : ViewModel() {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()

@@ -18,7 +18,7 @@ class TvModePlaybackRouter @Inject constructor(
     private val parental: ParentalRepository,
     private val remote: TvRemoteClient,
     private val watch: WatchRepository,
-    private val messages: UserMessages,
+    private val messages: UserMessages
 ) : PlaybackRouter {
     override suspend fun route(video: Video, startMs: Long): Route {
         val settings = parental.settings.value
@@ -38,7 +38,7 @@ class TvModePlaybackRouter @Inject constructor(
                 messages.show("Enviado para a Android TV: ${video.title}")
                 watch.recordProgress(video.id, startMs, video.durationMs)
             },
-            onFailure = { messages.show(it.message ?: "Não foi possível enviar para a TV.") },
+            onFailure = { messages.show(it.message ?: "Não foi possível enviar para a TV.") }
         )
         return Route.Handled(clearCurrent = false)
     }

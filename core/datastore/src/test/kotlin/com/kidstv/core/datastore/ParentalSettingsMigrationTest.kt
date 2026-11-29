@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.SharedPreferencesMigration
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -14,7 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
 /** v1 kept the PIN and settings in SharedPreferences; v2 must carry them over on first launch. */
 @RunWith(RobolectricTestRunner::class)
@@ -37,7 +37,7 @@ class ParentalSettingsMigrationTest {
         val store = PreferenceDataStoreFactory.create(
             migrations = listOf(SharedPreferencesMigration(context, "kidstv_parental_prefs"), SharedPreferencesMigration(context, "kidtube_tv")),
             scope = scope,
-            produceFile = { File(context.filesDir, "datastore/test.preferences_pb") },
+            produceFile = { File(context.filesDir, "datastore/test.preferences_pb") }
         )
         val source = ParentalSettingsDataSource(store, Dispatchers.Unconfined)
         val settings = source.settings.first()

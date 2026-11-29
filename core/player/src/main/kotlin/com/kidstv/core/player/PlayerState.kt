@@ -9,7 +9,7 @@ data class PlayerState(
     val playWhenReady: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val error: PlayerError? = null,
+    val error: PlayerError? = null
 ) {
     enum class Phase { IDLE, RESOLVING, BUFFERING, READY, ENDED, ERROR }
 

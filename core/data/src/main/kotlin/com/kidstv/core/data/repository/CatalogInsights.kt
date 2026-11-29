@@ -6,6 +6,8 @@ import com.kidstv.core.model.ParentInsights
 import com.kidstv.core.model.ScoredVideo
 import com.kidstv.core.model.TasteProfile
 import com.kidstv.core.model.VideoStats
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,15 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** The child's home order (on-device recommender) and what parents see about the child's taste. */
 @Singleton
 class CatalogInsights @Inject constructor(
     videos: VideoRepository,
     watch: WatchRepository,
-    @ApplicationScope scope: CoroutineScope,
+    @ApplicationScope scope: CoroutineScope
 ) {
     val stats: StateFlow<Map<Long, VideoStats>> = watch.stats.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
@@ -42,7 +42,7 @@ class CatalogInsights @Inject constructor(
             topRecommended = rec.filter { (st[it.video.id]?.rating ?: 0) >= 0 }.take(8),
             interests = Recommender.buildProfile(list, st).topInterests(),
             totalWatchMs = withStats.sumOf { it.second.totalWatchMs },
-            totalPlays = withStats.sumOf { it.second.playCount },
+            totalPlays = withStats.sumOf { it.second.playCount }
         )
     }
 

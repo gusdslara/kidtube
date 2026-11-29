@@ -8,7 +8,7 @@ object YouTubeIds {
         Regex("""(?:youtube\.com/shorts/)([A-Za-z0-9_-]{11})"""),
         Regex("""(?:youtube\.com/embed/)([A-Za-z0-9_-]{11})"""),
         Regex("""(?:youtube\.com/live/)([A-Za-z0-9_-]{11})"""),
-        Regex("""^([A-Za-z0-9_-]{11})$"""),
+        Regex("""^([A-Za-z0-9_-]{11})$""")
     )
 
     fun extractVideoId(input: String): String? {

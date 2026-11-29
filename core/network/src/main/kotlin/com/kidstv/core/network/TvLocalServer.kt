@@ -3,7 +3,6 @@ package com.kidstv.core.network
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import com.kidstv.core.model.Video
 import com.kidstv.core.data.repository.ChannelRepository
 import com.kidstv.core.data.repository.KnownYouTubeMetadata
 import com.kidstv.core.data.repository.ParentalRepository
@@ -11,11 +10,15 @@ import com.kidstv.core.data.repository.StorageRepository
 import com.kidstv.core.data.repository.VideoRepository
 import com.kidstv.core.data.storage.DeviceStorageManager
 import com.kidstv.core.model.AddedFrom
+import com.kidstv.core.model.Video
 import com.kidstv.core.youtube.YouTubeClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fi.iki.elonen.NanoHTTPD
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +28,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 sealed interface TvRemoteCommand {
     data class PlayVideo(val videoId: Long) : TvRemoteCommand
@@ -46,7 +46,7 @@ class TvLocalServer @Inject constructor(
     private val parental: ParentalRepository,
     private val storage: StorageRepository,
     private val storageManager: DeviceStorageManager,
-    private val youtube: YouTubeClient,
+    private val youtube: YouTubeClient
 ) : NanoHTTPD(DEFAULT_PORT) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,6 +96,7 @@ class TvLocalServer @Inject constructor(
                 }
 
                 method == Method.POST && uri == "/api/auth/setup" -> handleAuthSetup(session)
+
                 method == Method.POST && uri == "/api/auth/login" -> handleAuthLogin(session)
 
                 // Authenticated Parent Endpoints
@@ -290,11 +291,11 @@ class TvLocalServer @Inject constructor(
                         title = title,
                         channel = body.optString("channel").takeIf { it.isNotBlank() },
                         thumbnailUrl = body.optString("thumbnailUrl").takeIf { it.startsWith("https://") },
-                        durationMs = body.optLong("durationSec", 0L) * 1000L,
+                        durationMs = body.optLong("durationSec", 0L) * 1000L
                     )
                 } else {
                     null
-                },
+                }
             )
         }
         return result.fold(

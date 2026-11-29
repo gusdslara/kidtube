@@ -1,7 +1,5 @@
 package com.kidstv.feature.parents
 
-import com.kidstv.core.ui.VideoThumbnail
-import com.kidstv.core.common.YouTubeIds
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,14 +68,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.common.Formatters
+import com.kidstv.core.common.YouTubeIds
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.ChannelWithVideos
+import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.model.ParentInsights
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.YouTubeVideoSummary
-import com.kidstv.core.model.ParentInsights
-
-import com.kidstv.core.designsystem.KidsColors
-import com.kidstv.core.common.Formatters
+import com.kidstv.core.ui.VideoThumbnail
 
 /**
  * Ponto único para os pais adicionarem vídeos: um só campo que busca no YouTube
@@ -106,7 +105,10 @@ fun YouTubeSearchPanel(
     var previewingId by remember(state.query) { mutableStateOf<String?>(null) }
     var watching by remember { mutableStateOf<YouTubeVideoSummary?>(null) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val doSearch: (String) -> Unit = { q -> focusManager.clearFocus(); onSearch(q) }
+    val doSearch: (String) -> Unit = { q ->
+        focusManager.clearFocus()
+        onSearch(q)
+    }
     // Só trata como link quando parece URL do YouTube: palavras de 11 letras
     // (ex.: "dinossauros") também casariam com o padrão de ID puro.
     val isLink = remember(query) {
@@ -130,8 +132,14 @@ fun YouTubeSearchPanel(
             playlists = playlists,
             targetPlaylistId = targetPlaylistId,
             onTargetPlaylistChange = { targetPlaylistId = it },
-            onAdd = { r, download, plId -> onActivity(); onAdd(r, download, plId) },
-            onDownloadExisting = { onActivity(); onDownloadExisting(it) },
+            onAdd = { r, download, plId ->
+                onActivity()
+                onAdd(r, download, plId)
+            },
+            onDownloadExisting = {
+                onActivity()
+                onDownloadExisting(it)
+            },
             onActivity = onActivity,
             onDismiss = { watching = null }
         )
@@ -151,7 +159,9 @@ fun YouTubeSearchPanel(
                     placeholder = { Text("Ex.: músicas infantis, dinossauros...") },
                     supportingText = if (isLink) {
                         { Text("Link do YouTube reconhecido: toque em Adicionar.") }
-                    } else null,
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     leadingIcon = {
                         Icon(if (isLink) Icons.Rounded.Link else Icons.Rounded.Search, contentDescription = null)
@@ -200,12 +210,18 @@ fun YouTubeSearchPanel(
                             DropdownMenu(expanded = showPlMenu, onDismissRequest = { showPlMenu = false }) {
                                 DropdownMenuItem(
                                     text = { Text("Só no Início (sem canal)") },
-                                    onClick = { targetPlaylistId = null; showPlMenu = false }
+                                    onClick = {
+                                        targetPlaylistId = null
+                                        showPlMenu = false
+                                    }
                                 )
                                 playlists.forEach { pwv ->
                                     DropdownMenuItem(
                                         text = { Text("Canal ${pwv.channel.channelNumber} • ${pwv.channel.name}") },
-                                        onClick = { targetPlaylistId = pwv.channel.id; showPlMenu = false }
+                                        onClick = {
+                                            targetPlaylistId = pwv.channel.id
+                                            showPlMenu = false
+                                        }
                                     )
                                 }
                             }
@@ -234,7 +250,10 @@ fun YouTubeSearchPanel(
                     ) {
                         interests.forEach { term ->
                             OutlinedButton(
-                                onClick = { query = term; doSearch(term) },
+                                onClick = {
+                                    query = term
+                                    doSearch(term)
+                                },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                             ) {
                                 Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(14.dp), tint = KidsColors.Danger)
@@ -281,7 +300,11 @@ fun YouTubeSearchPanel(
                 onPreviewChange = { on ->
                     previewingId = if (on) result.videoId else previewingId.takeIf { it != result.videoId }
                 },
-                onOpen = { previewingId = null; onActivity(); watching = result },
+                onOpen = {
+                    previewingId = null
+                    onActivity()
+                    watching = result
+                },
                 onAdd = { download -> onAdd(result, download, targetPlaylistId) },
                 onDownloadExisting = onDownloadExisting
             )
@@ -389,8 +412,12 @@ fun ParentInsightsPanel(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         insights.interests.forEach {
                             Surface(color = KidsColors.PrimaryContainer, shape = RoundedCornerShape(999.dp)) {
-                                Text(it, style = MaterialTheme.typography.labelMedium, color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
                             }
                         }
                     }
@@ -439,7 +466,10 @@ fun ParentInsightsPanel(
                     Text("Apagar curtidas e estatísticas?", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { confirmClear = false }) { Text("Cancelar") }
                     Button(
-                        onClick = { confirmClear = false; onClearStats() },
+                        onClick = {
+                            confirmClear = false
+                            onClearStats()
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = KidsColors.Danger)
                     ) { Text("Apagar") }
                 }

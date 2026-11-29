@@ -18,7 +18,7 @@ internal data class StreamCandidate(
     /** Original-language audio (multi-language videos also list dubbed tracks). */
     val originalAudio: Boolean = true,
     /** "Stable volume" (DRC) copies of the audio track. */
-    val drc: Boolean = false,
+    val drc: Boolean = false
 ) {
     enum class Kind { MUXED, VIDEO_ONLY, AUDIO_ONLY }
     enum class Container { MP4, WEBM, OTHER }
@@ -42,7 +42,7 @@ internal object StreamSelector {
         maxHeight: Int,
         purpose: StreamPurpose,
         source: StreamSource,
-        nowMs: Long = System.currentTimeMillis(),
+        nowMs: Long = System.currentTimeMillis()
     ): ResolvedStreams? {
         val mp4Only = purpose == StreamPurpose.DOWNLOAD
         fun allowed(c: StreamCandidate) = !mp4Only || c.container == StreamCandidate.Container.MP4
@@ -55,7 +55,7 @@ internal object StreamSelector {
         val audios = candidates.filter { it.kind == StreamCandidate.Kind.AUDIO_ONLY && allowed(it) }
             .let { all -> all.filter { it.originalAudio && !it.drc }.ifEmpty { all } }
         val audio = audios.maxWithOrNull(
-            compareBy<StreamCandidate>({ if (it.container == StreamCandidate.Container.MP4) 1 else 0 }, { it.bitrate }),
+            compareBy<StreamCandidate>({ if (it.container == StreamCandidate.Container.MP4) 1 else 0 }, { it.bitrate })
         )
         val videoOnly = candidates
             .filter { it.kind == StreamCandidate.Kind.VIDEO_ONLY && it.quality in 1..maxHeight && allowed(it) }
@@ -73,13 +73,21 @@ internal object StreamSelector {
                 audioSizeBytes = audio.sizeBytes,
                 height = videoOnly.quality,
                 source = source,
-                expiresAtMs = minOf(expiryOf(videoOnly.url, nowMs), expiryOf(audio.url, nowMs)),
+                expiresAtMs = minOf(expiryOf(videoOnly.url, nowMs), expiryOf(audio.url, nowMs))
             )
+
             muxed != null -> ResolvedStreams.Muxed(
-                videoId, muxed.url, muxed.sizeBytes, muxed.quality, source, expiryOf(muxed.url, nowMs),
+                videoId,
+                muxed.url,
+                muxed.sizeBytes,
+                muxed.quality,
+                source,
+                expiryOf(muxed.url, nowMs)
             )
+
             hlsUrl != null && purpose == StreamPurpose.PLAYBACK ->
                 ResolvedStreams.Hls(videoId, hlsUrl, source, expiryOf(hlsUrl, nowMs))
+
             else -> null
         }
     }

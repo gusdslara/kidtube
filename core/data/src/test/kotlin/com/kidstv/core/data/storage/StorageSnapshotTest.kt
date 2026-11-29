@@ -1,7 +1,6 @@
 package com.kidstv.core.data.storage
 
 import com.kidstv.core.model.StorageSnapshot
-
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

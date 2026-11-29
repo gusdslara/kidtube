@@ -73,12 +73,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kidstv.core.model.ChannelIcons
+import com.kidstv.core.common.Formatters
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.Channel
+import com.kidstv.core.model.ChannelIcons
 import com.kidstv.core.model.ChannelWithVideos
 import com.kidstv.core.model.Video
-import com.kidstv.core.designsystem.KidsColors
-import com.kidstv.core.common.Formatters
 
 fun channelIconVector(iconKey: String): ImageVector = when (iconKey) {
     "star" -> Icons.Rounded.Star
@@ -160,7 +160,10 @@ fun ChannelEditorDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it; error = null },
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
                     label = { Text("Nome do canal") },
                     placeholder = { Text("Ex.: Desenhos, Músicas, Inglês") },
                     singleLine = true,

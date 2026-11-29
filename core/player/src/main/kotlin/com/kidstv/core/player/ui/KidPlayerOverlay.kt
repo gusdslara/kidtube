@@ -61,9 +61,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.Video
 import com.kidstv.core.ui.VideoThumbnail
-import com.kidstv.core.designsystem.KidsColors
 import kotlinx.coroutines.delay
 
 /** Tempo sem mexer até os controles sumirem enquanto o vídeo toca. */
@@ -104,7 +104,10 @@ fun KidPlayerOverlay(
     var visible by remember { mutableStateOf(false) }
     // Cada interação reinicia o tempo para esconder
     var poke by remember { mutableIntStateOf(0) }
-    fun showAndPoke() { visible = true; poke++ }
+    fun showAndPoke() {
+        visible = true
+        poke++
+    }
 
     LaunchedEffect(visible, playing, poke) {
         if (visible && playing) {
@@ -131,15 +134,23 @@ fun KidPlayerOverlay(
                 when (ev.nativeKeyEvent.keyCode) {
                     AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER,
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_SPACE -> {
-                        if (!showControls) { showAndPoke(); onTogglePlay(); true }
-                        else { poke++; false }
+                        if (!showControls) {
+                            showAndPoke()
+                            onTogglePlay()
+                            true
+                        } else {
+                            poke++
+                            false
+                        }
                     }
+
                     AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_DPAD_DOWN,
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
                         val wasHidden = !showControls
                         showAndPoke()
                         wasHidden
                     }
+
                     else -> false
                 }
             }
@@ -154,89 +165,100 @@ fun KidPlayerOverlay(
             // Player pequeno (celular em pé): a fila já aparece embaixo do player, então
             // a pausa mostra só o botão central; com espaço, mostra a fila por cima.
             BoxWithConstraints(Modifier.fillMaxSize()) {
-            val showQueue = !playing && queue.size > 1 && maxHeight >= 300.dp
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (playing) {
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.55f),
-                                0.3f to Color.Transparent,
-                                0.7f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.6f)
+                val showQueue = !playing && queue.size > 1 && maxHeight >= 300.dp
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (playing) {
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.55f),
+                                    0.3f to Color.Transparent,
+                                    0.7f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.6f)
+                                )
+                            } else {
+                                // Pausado cobre também o painel "mais vídeos" do YouTube
+                                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.9f)))
+                            }
+                        )
+                ) {
+                    // Topo (como no YouTube Kids): em tela cheia, seta para voltar + título
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (isFullscreen && onToggleFullscreen != null) 4.dp else 14.dp,
+                                end = 14.dp,
+                                top = if (isFullscreen) 8.dp else 6.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isFullscreen && onToggleFullscreen != null) {
+                            IconButton(
+                                onClick = {
+                                    poke++
+                                    onToggleFullscreen()
+                                },
+                                modifier = Modifier.size(48.dp),
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+                            ) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Sair da tela cheia", modifier = Modifier.size(32.dp))
+                            }
+                        }
+                        if (!title.isNullOrBlank()) {
+                            Text(
+                                text = title,
+                                color = Color.White,
+                                style = if (isFullscreen) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                        } else {
-                            // Pausado cobre também o painel "mais vídeos" do YouTube
-                            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.9f)))
-                        }
-                    )
-            ) {
-                // Topo (como no YouTube Kids): em tela cheia, seta para voltar + título
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .padding(
-                            start = if (isFullscreen && onToggleFullscreen != null) 4.dp else 14.dp,
-                            end = 14.dp,
-                            top = if (isFullscreen) 8.dp else 6.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isFullscreen && onToggleFullscreen != null) {
-                        IconButton(
-                            onClick = { poke++; onToggleFullscreen() },
-                            modifier = Modifier.size(48.dp),
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
-                        ) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Sair da tela cheia", modifier = Modifier.size(32.dp))
                         }
                     }
-                    if (!title.isNullOrBlank()) {
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            style = if (isFullscreen) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+
+                    // Centro: só pausar/tocar
+                    PlayPauseButton(
+                        playing = playing,
+                        large = isFullscreen,
+                        onClick = {
+                            poke++
+                            onTogglePlay()
+                        },
+                        modifier = Modifier.align(if (showQueue) BiasCenterHigh else Alignment.Center)
+                    )
+
+                    // Base: progresso só de leitura + fila quando pausado
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                    ) {
+                        if (showQueue) {
+                            QueueStrip(
+                                queue = queue,
+                                currentIndex = episodeIndex,
+                                onSelectVideo = onSelectVideo
+                            )
+                        }
+                        EpisodeProgress(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            episodeIndex = episodeIndex,
+                            episodeCount = queue.size,
+                            isFullscreen = isFullscreen,
+                            onToggleFullscreen = onToggleFullscreen?.let { toggle ->
+                                {
+                                    poke++
+                                    toggle()
+                                }
+                            }
                         )
                     }
                 }
-
-                // Centro: só pausar/tocar
-                PlayPauseButton(
-                    playing = playing,
-                    large = isFullscreen,
-                    onClick = { poke++; onTogglePlay() },
-                    modifier = Modifier.align(if (showQueue) BiasCenterHigh else Alignment.Center)
-                )
-
-                // Base: progresso só de leitura + fila quando pausado
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                ) {
-                    if (showQueue) {
-                        QueueStrip(
-                            queue = queue,
-                            currentIndex = episodeIndex,
-                            onSelectVideo = onSelectVideo
-                        )
-                    }
-                    EpisodeProgress(
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        episodeIndex = episodeIndex,
-                        episodeCount = queue.size,
-                        isFullscreen = isFullscreen,
-                        onToggleFullscreen = onToggleFullscreen?.let { toggle -> { poke++; toggle() } }
-                    )
-                }
-            }
             }
         }
 

@@ -7,9 +7,9 @@ import com.kidstv.core.common.di.ApplicationScope
 import com.kidstv.core.data.download.DownloadScheduler
 import com.kidstv.core.data.session.UserMessages
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltAndroidApp
 class KidsTvApplication : Application(), Configuration.Provider {

@@ -11,7 +11,7 @@ data class ParentalSettings(
     /** Name of the last TV used for mirroring (for "Reconnect to …"). */
     val lastTvName: String? = null,
     /** Streaming quality limit on mobile data (Wi-Fi uses [StreamQuality.WIFI_MAX_HEIGHT]). */
-    val mobileDataMaxHeight: Int = StreamQuality.MOBILE_DEFAULT_HEIGHT,
+    val mobileDataMaxHeight: Int = StreamQuality.MOBILE_DEFAULT_HEIGHT
 ) {
     companion object {
         const val DEFAULT_QUOTA_MB = 4 * 1024
@@ -31,7 +31,7 @@ data class StorageSnapshot(
     val freeDeviceBytes: Long,
     val appVideosBytes: Long,
     val quotaBytes: Long,
-    val safetyReserveBytes: Long,
+    val safetyReserveBytes: Long
 ) {
     val maxUsableByQuotaBytes: Long get() = quotaBytes.coerceAtLeast(0L)
 

@@ -26,10 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
@@ -37,6 +35,8 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,7 +55,6 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,14 +72,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.common.Formatters
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.ChannelWithVideos
+import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.model.StorageSnapshot
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.VideoSourceType
-import com.kidstv.core.model.StorageSnapshot
-import com.kidstv.core.designsystem.KidsColors
-import com.kidstv.core.common.Formatters
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun VideoThumbnail(
@@ -387,7 +387,10 @@ fun FeedVideoCard(
             title = { Text("Excluir vídeo?") },
             text = { Text("\"${video.title}\" sai do catálogo e dos canais. Arquivos baixados são apagados.") },
             confirmButton = {
-                Button(onClick = { confirmDelete = false; onDelete() }) { Text("Excluir") }
+                Button(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("Excluir") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } }
         )
@@ -507,7 +510,10 @@ fun PinDialog(
                 if (requireCurrentPin) {
                     OutlinedTextField(
                         value = currentPin,
-                        onValueChange = { currentPin = it; error = null },
+                        onValueChange = {
+                            currentPin = it
+                            error = null
+                        },
                         label = { Text("Senha atual") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -517,18 +523,27 @@ fun PinDialog(
                 }
                 OutlinedTextField(
                     value = pin,
-                    onValueChange = { pin = it; error = null },
+                    onValueChange = {
+                        pin = it
+                        error = null
+                    },
                     label = { Text("Senha / PIN (mín. 4 dígitos)") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     singleLine = true,
-                    modifier = if (requireCurrentPin) Modifier.fillMaxWidth()
-                    else Modifier.fillMaxWidth().focusRequester(firstFieldFocus)
+                    modifier = if (requireCurrentPin) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxWidth().focusRequester(firstFieldFocus)
+                    }
                 )
                 if (isFirstTimeSetup || requireCurrentPin) {
                     OutlinedTextField(
                         value = confirmPin,
-                        onValueChange = { confirmPin = it; error = null },
+                        onValueChange = {
+                            confirmPin = it
+                            error = null
+                        },
                         label = { Text("Confirmar senha") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -660,12 +675,18 @@ fun AddVideoDialog(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Nenhuma (só no Feed)") },
-                                onClick = { selectedPlaylistId = null; showPlDropdown = false }
+                                onClick = {
+                                    selectedPlaylistId = null
+                                    showPlDropdown = false
+                                }
                             )
                             playlists.forEach { pwv ->
                                 DropdownMenuItem(
                                     text = { Text(pwv.channel.name) },
-                                    onClick = { selectedPlaylistId = pwv.channel.id; showPlDropdown = false }
+                                    onClick = {
+                                        selectedPlaylistId = pwv.channel.id
+                                        showPlDropdown = false
+                                    }
                                 )
                             }
                         }

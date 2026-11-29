@@ -8,6 +8,8 @@ import com.kidstv.core.data.repository.WatchRepository
 import com.kidstv.core.data.session.UserMessages
 import com.kidstv.core.model.ChannelWithVideos
 import com.kidstv.core.model.Video
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,15 +18,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** The video on screen, the queue it came from and the channel it belongs to (if any). */
 data class NowPlaying(
     val video: Video,
     val queue: List<Video>,
     val channelId: Long?,
-    val startPositionMs: Long,
+    val startPositionMs: Long
 ) {
     val episodeIndex: Int get() = queue.indexOfFirst { it.id == video.id }
 }
@@ -54,7 +54,7 @@ class PlaybackManager @Inject constructor(
     private val insights: CatalogInsights,
     private val router: PlaybackRouter,
     private val messages: UserMessages,
-    @ApplicationScope appScope: CoroutineScope,
+    @ApplicationScope appScope: CoroutineScope
 ) {
     private val scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate)
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
@@ -194,6 +194,7 @@ class PlaybackManager @Inject constructor(
                     if (route.clearCurrent) close()
                     return@launch
                 }
+
                 PlaybackRouter.Route.Local -> Unit
             }
             finishSession()

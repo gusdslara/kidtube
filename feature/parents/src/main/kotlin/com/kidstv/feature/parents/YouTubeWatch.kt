@@ -1,7 +1,5 @@
 package com.kidstv.feature.parents
 
-import com.kidstv.core.ui.DownloadBadge
-import com.kidstv.core.ui.LocalDownloadProgress
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -45,8 +43,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Button
@@ -101,12 +99,14 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
-import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.common.Formatters
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.ChannelWithVideos
+import com.kidstv.core.model.DownloadStatus
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.YouTubeVideoSummary
-import com.kidstv.core.designsystem.KidsColors
-import com.kidstv.core.common.Formatters
+import com.kidstv.core.ui.DownloadBadge
+import com.kidstv.core.ui.LocalDownloadProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -233,8 +233,11 @@ private fun InlinePreview(videoId: String, onClose: () -> Unit) {
                 streams = streams,
                 muted = true,
                 onReady = { ready = true },
-                onError = { streamFailed = true; ready = false },
-                modifier = Modifier.fillMaxSize(),
+                onError = {
+                    streamFailed = true
+                    ready = false
+                },
+                modifier = Modifier.fillMaxSize()
             )
         }
         // Mantém a miniatura por cima até o primeiro quadro (sem "piscar" preto)
@@ -307,8 +310,10 @@ private fun InlinePreview(videoId: String, onClose: () -> Unit) {
 /** Situação de um vídeo no catálogo da criança, em texto curto. */
 private fun catalogLabel(existing: Video): String = when {
     existing.isDownloadedYouTube -> "Salvo e baixado"
+
     existing.downloadStatus == DownloadStatus.QUEUED ||
         existing.downloadStatus == DownloadStatus.DOWNLOADING -> "Salvo • baixando"
+
     else -> "Salvo (streaming)"
 }
 
@@ -364,6 +369,7 @@ fun YouTubeSaveActions(
             }
             when {
                 existing.isDownloadedYouTube -> Unit
+
                 isDownloading(existing) -> Box(
                     Modifier.weight(1f).height(48.dp),
                     contentAlignment = Alignment.Center
@@ -378,6 +384,7 @@ fun YouTubeSaveActions(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
+
                 else -> Button(
                     onClick = { onDownloadExisting(existing.id) },
                     modifier = Modifier.weight(1f).height(48.dp)
@@ -431,7 +438,10 @@ fun YouTubeWatchDialog(
                 onTargetPlaylistChange = onTargetPlaylistChange,
                 onAdd = onAdd,
                 onDownloadExisting = onDownloadExisting,
-                onOpenRelated = { onActivity(); stack.add(it) },
+                onOpenRelated = {
+                    onActivity()
+                    stack.add(it)
+                },
                 onBack = goBack,
                 onClose = onDismiss
             )
@@ -509,7 +519,7 @@ private fun WatchContent(
                     streams = streams,
                     muted = false,
                     onError = { playerError = it },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize()
                 )
 
                 info == null -> {
@@ -663,11 +673,17 @@ fun PlaylistTargetPicker(
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Só no Início (sem canal)") }, onClick = { onChange(null); open = false })
+            DropdownMenuItem(text = { Text("Só no Início (sem canal)") }, onClick = {
+                onChange(null)
+                open = false
+            })
             playlists.forEach { pwv ->
                 DropdownMenuItem(
                     text = { Text("Canal ${pwv.channel.channelNumber} • ${pwv.channel.name}") },
-                    onClick = { onChange(pwv.channel.id); open = false }
+                    onClick = {
+                        onChange(pwv.channel.id)
+                        open = false
+                    }
                 )
             }
         }

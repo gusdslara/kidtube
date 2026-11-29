@@ -68,13 +68,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.common.Formatters
+import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.ChannelWithVideos
+import com.kidstv.core.model.DownloadStatus
+import com.kidstv.core.model.ParentInsights
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.YouTubeVideoSummary
-import com.kidstv.core.model.ParentInsights
-import com.kidstv.core.designsystem.KidsColors
-import com.kidstv.core.common.Formatters
 
 /** Progresso dos downloads em andamento (id do vídeo -> 0..1), lido pelas miniaturas. */
 val LocalDownloadProgress = compositionLocalOf<Map<Long, Float>> { emptyMap() }
@@ -164,4 +164,3 @@ fun RatingButtons(
         }
     }
 }
-

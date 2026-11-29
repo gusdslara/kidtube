@@ -9,6 +9,12 @@ import com.kidstv.core.youtube.internal.AppClientFallback
 import com.kidstv.core.youtube.internal.OkHttpNewPipeDownloader
 import com.kidstv.core.youtube.internal.StreamCandidate
 import com.kidstv.core.youtube.internal.StreamSelector
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -27,12 +33,6 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** One page of YouTube search results; [nextToken] fetches the next page. */
 data class YouTubeSearchPage(val results: List<YouTubeVideoSummary>, val nextToken: String?)
@@ -44,7 +44,7 @@ data class YouTubeSearchPage(val results: List<YouTubeVideoSummary>, val nextTok
 @Singleton
 class YouTubeClient @Inject constructor(
     http: OkHttpClient,
-    @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher,
+    @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher
 ) {
     private val service = ServiceList.YouTube
     private val fallback = AppClientFallback(http)
@@ -80,7 +80,7 @@ class YouTubeClient @Inject constructor(
             return@withContext YouTubeVideoDetails(
                 videoId = videoId, title = answer.title, channel = answer.author, description = "",
                 viewCount = -1, likeCount = -1, uploadDate = null, durationSec = answer.durationSec,
-                thumbnailUrl = answer.thumbnailUrl ?: YouTubeIds.thumbnailUrl(videoId), related = emptyList(),
+                thumbnailUrl = answer.thumbnailUrl ?: YouTubeIds.thumbnailUrl(videoId), related = emptyList()
             )
         }
         YouTubeVideoDetails(
@@ -95,7 +95,7 @@ class YouTubeClient @Inject constructor(
             }.getOrNull() ?: info.textualUploadDate?.takeUnless { Regex("""^\d{4}-\d{2}-\d{2}T""").containsMatchIn(it) },
             durationSec = info.duration.coerceAtLeast(0L),
             thumbnailUrl = info.thumbnails.maxByOrNull { it.height }?.url ?: YouTubeIds.thumbnailUrl(videoId),
-            related = info.relatedItems.mapNotNull { it.toSummary() }.distinctBy { it.videoId }.filter { it.videoId != videoId },
+            related = info.relatedItems.mapNotNull { it.toSummary() }.distinctBy { it.videoId }.filter { it.videoId != videoId }
         )
     }
 
@@ -113,7 +113,7 @@ class YouTubeClient @Inject constructor(
         viaApp ?: throw VideoUnavailableException(
             videoId,
             viaNewPipe.exceptionOrNull()?.message ?: "Nenhum formato disponível para este vídeo.",
-            viaNewPipe.exceptionOrNull(),
+            viaNewPipe.exceptionOrNull()
         )
     }
 
@@ -136,8 +136,8 @@ class YouTubeClient @Inject constructor(
                         codec = it.codec,
                         bitrate = it.averageBitrate.toLong(),
                         sizeBytes = it.itagItem?.contentLength ?: -1L,
-                        originalAudio = it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL,
-                    ),
+                        originalAudio = it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL
+                    )
                 )
             }
         }
@@ -161,7 +161,7 @@ class YouTubeClient @Inject constructor(
             channel = item.uploaderName,
             durationSec = item.duration.coerceAtLeast(0L),
             thumbnailUrl = item.thumbnails.maxByOrNull { it.height }?.url ?: YouTubeIds.thumbnailUrl(id),
-            viewCount = item.viewCount,
+            viewCount = item.viewCount
         )
     }
 

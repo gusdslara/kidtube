@@ -37,7 +37,7 @@ class TvMirrorPresentation(
     private val lifecycleOwner: LifecycleOwner,
     private val savedStateRegistryOwner: SavedStateRegistryOwner,
     private val kidPlayer: KidPlayer,
-    private val playback: PlaybackManager,
+    private val playback: PlaybackManager
 ) : Presentation(outerContext, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,7 +60,7 @@ class TvMirrorPresentation(
                                 text = "Escolha um vídeo ou canal na lista do celular para assistir na TV",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = Color.White,
-                                modifier = Modifier.padding(24.dp),
+                                modifier = Modifier.padding(24.dp)
                             )
                         } else {
                             KidVideoPlayer(
@@ -70,7 +70,7 @@ class TvMirrorPresentation(
                                 actions = PlayerActions(kidPlayer::togglePlay, kidPlayer::retry, playback::playNext, playback::select),
                                 isFullscreen = true,
                                 modifier = Modifier.fillMaxSize(),
-                                autoSkipOnError = true,
+                                autoSkipOnError = true
                             )
                         }
                     }

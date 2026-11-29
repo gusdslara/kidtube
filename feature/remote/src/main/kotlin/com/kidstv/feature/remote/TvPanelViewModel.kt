@@ -10,19 +10,19 @@ import com.kidstv.core.network.TvLocalServer
 import com.kidstv.core.network.TvRemoteCommand
 import com.kidstv.core.player.PlaybackManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
 data class TvQrSessionState(
     val isRunning: Boolean = false,
     val url: String? = null,
     val qrBitmap: Bitmap? = null,
-    val error: String? = null,
+    val error: String? = null
 )
 
 /** TV side: the Parents' panel server shown as a QR code, and videos sent from a phone. */
@@ -30,7 +30,7 @@ data class TvQrSessionState(
 class TvPanelViewModel @Inject constructor(
     private val server: TvLocalServer,
     private val videos: VideoRepository,
-    private val playback: PlaybackManager,
+    private val playback: PlaybackManager
 ) : ViewModel() {
     private val _tvQrState = MutableStateFlow(TvQrSessionState())
     val tvQrState: StateFlow<TvQrSessionState> = _tvQrState.asStateFlow()
@@ -40,6 +40,7 @@ class TvPanelViewModel @Inject constructor(
             server.remoteCommands.collect { command ->
                 when (command) {
                     is TvRemoteCommand.PlayVideo -> videos.get(command.videoId)?.let { playback.play(it) }
+
                     is TvRemoteCommand.PlayYouTubeUrl ->
                         videos.addYouTube(command.url, command.title, addedFrom = AddedFrom.MOBILE_REMOTE).onSuccess { playback.play(it) }
                 }

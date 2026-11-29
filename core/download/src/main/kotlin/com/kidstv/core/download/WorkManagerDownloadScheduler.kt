@@ -9,12 +9,16 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import com.kidstv.core.common.di.ApplicationScope
 import com.kidstv.core.data.download.DownloadScheduler
 import com.kidstv.core.data.repository.VideoRepository
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -23,16 +27,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
-import java.util.concurrent.TimeUnit
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
 class WorkManagerDownloadScheduler @Inject constructor(
     @ApplicationContext context: Context,
     @ApplicationScope private val scope: CoroutineScope,
     // Lazy: VideoRepository itself depends on the scheduler.
-    private val videos: Lazy<VideoRepository>,
+    private val videos: Lazy<VideoRepository>
 ) : DownloadScheduler {
     private val workManager = WorkManager.getInstance(context)
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -73,8 +74,8 @@ class WorkManagerDownloadScheduler @Inject constructor(
         workManager.enqueueUniqueWork(uniqueName(videoId), ExistingWorkPolicy.KEEP, request)
     }
 
-    override fun cancel(videoId: Long) {
-        workManager.cancelUniqueWork(uniqueName(videoId))
+    override suspend fun cancel(videoId: Long) {
+        workManager.cancelUniqueWork(uniqueName(videoId)).await()
     }
 
     override suspend fun resumePending() {

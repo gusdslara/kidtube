@@ -10,7 +10,7 @@ data class VideoStats(
     val completedCount: Int = 0,
     val skipCount: Int = 0,
     val totalWatchMs: Long = 0L,
-    val lastPlayedAt: Long = 0L,
+    val lastPlayedAt: Long = 0L
 )
 
 object Rating {
@@ -24,7 +24,7 @@ data class WatchHistoryEntry(
     val videoId: Long,
     val watchedAt: Long,
     val lastPositionMs: Long,
-    val durationMs: Long,
+    val durationMs: Long
 )
 
 data class HistoryItem(val history: WatchHistoryEntry, val video: Video)
@@ -33,13 +33,13 @@ data class ScoredVideo(
     val video: Video,
     val score: Double,
     /** Short explanation shown to parents. */
-    val reason: String,
+    val reason: String
 )
 
 /** The child's taste profile, from likes and what they watch to the end. */
 data class TasteProfile(
     val tokenWeights: Map<String, Double>,
-    val channelWeights: Map<String, Double>,
+    val channelWeights: Map<String, Double>
 ) {
     /** Words and channels the child likes most (search ideas for parents). */
     fun topInterests(limit: Int = 8): List<String> {
@@ -62,5 +62,5 @@ data class ParentInsights(
     val topRecommended: List<ScoredVideo> = emptyList(),
     val interests: List<String> = emptyList(),
     val totalWatchMs: Long = 0L,
-    val totalPlays: Int = 0,
+    val totalPlays: Int = 0
 )

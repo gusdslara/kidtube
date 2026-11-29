@@ -8,13 +8,13 @@ import com.kidstv.core.data.repository.ParentalRepository
 import com.kidstv.core.data.session.UserMessages
 import com.kidstv.core.player.mirror.ExternalDisplays
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * TV mode on the phone: the mirrored TV (Miracast/Smart View), remembering the last TV and
@@ -26,7 +26,7 @@ class TvConnection @Inject constructor(
     private val displays: ExternalDisplays,
     private val parental: ParentalRepository,
     private val messages: UserMessages,
-    @ApplicationScope private val scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope
 ) {
     val isAndroidTv: Boolean = DeviceInfo.isAndroidTv(context)
     val display: StateFlow<Display?> = displays.display
