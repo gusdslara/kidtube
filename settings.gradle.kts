@@ -30,3 +30,6 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "KidTube"
 include(":app")
 include(":core:model", ":core:common", ":core:database", ":core:datastore", ":core:youtube", ":core:data", ":core:download")
+include(":core:designsystem", ":core:ui", ":core:player", ":core:network")
+include(":feature:home", ":feature:parents", ":feature:remote")
+include(":feature:phone", ":feature:tv")

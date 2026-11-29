@@ -3,7 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.kidtube.android.application)
     alias(libs.plugins.kidtube.android.compose)
-    alias(libs.plugins.ksp)
+    alias(libs.plugins.kidtube.hilt)
 }
 
 // Release signing: keystore.properties in the project root (storeFile, storePassword, keyAlias,
@@ -16,23 +16,26 @@ android {
 
     defaultConfig {
         applicationId = "com.kidstv.app"
-        versionCode = 7
-        versionName = "1.3.1"
+        versionCode = 8
+        versionName = "2.0.0"
     }
 
     signingConfigs {
-        if (keystoreFile.exists()) create("release") {
-            storeFile = file(keystore.getProperty("storeFile"))
-            storePassword = keystore.getProperty("storePassword")
-            keyAlias = keystore.getProperty("keyAlias")
-            keyPassword = keystore.getProperty("keyPassword")
+        if (keystoreFile.exists()) {
+            create("release") {
+                storeFile = file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (keystoreFile.exists()) "release" else "debug")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -40,31 +43,29 @@ android {
     buildFeatures { buildConfig = true }
 
     packaging {
-        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/OSGI-INF/MANIFEST.MF") }
     }
 }
 
 dependencies {
+    implementation(projects.core.common)
+    implementation(projects.core.data)
+    implementation(projects.core.designsystem)
+    implementation(projects.core.player)
+    implementation(projects.core.download)
+    implementation(projects.core.network)
+    implementation(projects.feature.home)
+    implementation(projects.feature.parents)
+    implementation(projects.feature.remote)
+    implementation(projects.feature.phone)
+    implementation(projects.feature.tv)
+
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.compose.material.icons.extended)
-
-    implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.ui)
-    implementation("androidx.webkit:webkit:1.18.0")
-
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-
-    implementation(libs.coil.compose)
-    implementation(libs.coil.network.okhttp)
-    implementation(libs.zxing.core)
-    implementation(libs.nanohttpd)
-    implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.newpipe.extractor)
-    implementation(libs.okhttp)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.profileinstaller)
+    ksp(libs.androidx.hilt.compiler)
 }
