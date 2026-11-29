@@ -32,6 +32,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the real app, so testing never touches a family's catalog.
+            applicationIdSuffix = ".debug"
+            resValue("string", "app_name", "KidTube Debug")
+        }
         release {
             signingConfig = signingConfigs.getByName(if (keystoreFile.exists()) "release" else "debug")
             isMinifyEnabled = true
@@ -40,7 +45,10 @@ android {
         }
     }
 
-    buildFeatures { buildConfig = true }
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
 
     packaging {
         resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/OSGI-INF/MANIFEST.MF") }
