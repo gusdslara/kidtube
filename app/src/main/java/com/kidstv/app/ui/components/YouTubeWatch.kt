@@ -98,7 +98,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.kidstv.app.data.db.DownloadStatus
 import com.kidstv.app.data.db.PlaylistWithVideos
 import com.kidstv.app.data.db.VideoEntity

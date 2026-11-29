@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.kidstv.app.data.db.VideoEntity
 import kotlinx.coroutines.delay
 

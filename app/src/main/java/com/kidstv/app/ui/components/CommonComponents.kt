@@ -71,7 +71,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.kidstv.app.data.db.DownloadStatus
 import com.kidstv.app.data.db.PlaylistWithVideos
 import com.kidstv.app.data.db.VideoEntity
