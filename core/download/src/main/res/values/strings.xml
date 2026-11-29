@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_channel_name">Downloads de vídeos</string>
+    <string name="download_channel_description">Progresso dos vídeos que os pais mandaram baixar</string>
+    <string name="download_notification_title">Baixando vídeo</string>
+</resources>

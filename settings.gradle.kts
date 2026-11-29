@@ -29,3 +29,4 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "KidTube"
 include(":app")
+include(":core:model", ":core:common", ":core:database", ":core:datastore", ":core:youtube", ":core:data", ":core:download")
