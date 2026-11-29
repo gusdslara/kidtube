@@ -5,11 +5,13 @@ distributed with each artifact (Maven Central / Google Maven / JitPack) and at t
 
 | Component | Used for | License |
 |---|---|---|
-| [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) v0.27.1 | Parent-side YouTube search and downloads without an API key | GPL-3.0 |
+| [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) v0.27.1 | YouTube search, video pages and stream extraction without an API key | GPL-3.0 |
 | [Jetpack Compose, Material 3, AndroidX core/lifecycle/activity](https://developer.android.com/jetpack/androidx) | UI | Apache-2.0 |
-| [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room) | Local database | Apache-2.0 |
-| [AndroidX Media3 / ExoPlayer](https://github.com/androidx/media) | Playback of downloaded and local videos | Apache-2.0 |
-| [AndroidX WebKit](https://developer.android.com/jetpack/androidx/releases/webkit) | Embedded YouTube player | Apache-2.0 |
+| [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room), [DataStore](https://developer.android.com/jetpack/androidx/releases/datastore) | Local database, parental settings | Apache-2.0 |
+| [AndroidX WorkManager](https://developer.android.com/jetpack/androidx/releases/work) | Background, resumable downloads | Apache-2.0 |
+| [Dagger Hilt](https://github.com/google/dagger), AndroidX Hilt | Dependency injection | Apache-2.0 |
+| [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) | JSON for the app-client fallback | Apache-2.0 |
+| [AndroidX Media3 / ExoPlayer](https://github.com/androidx/media) (exoplayer, hls, okhttp, session, ui) | All playback: streams, downloads, device videos; media keys | Apache-2.0 |
 | [OkHttp](https://github.com/square/okhttp) | HTTP client | Apache-2.0 |
 | [Coil](https://github.com/coil-kt/coil) | Thumbnails | Apache-2.0 |
 | [ZXing](https://github.com/zxing/zxing) | QR code for the Parents' panel | Apache-2.0 |
@@ -19,8 +21,9 @@ distributed with each artifact (Maven Central / Google Maven / JitPack) and at t
 
 Because NewPipeExtractor is GPL-3.0, KidTube as a whole is distributed under **GPL-3.0** (see `LICENSE`).
 
-Streaming playback uses the official **YouTube embedded player** (IFrame Player API), subject to the
-[YouTube Terms of Service](https://www.youtube.com/t/terms).
+Since 2.0 KidTube no longer uses the YouTube embedded player: it plays the streams it extracts itself
+(NewPipeExtractor, plus YouTube's iOS/Android app clients for videos NewPipe cannot play) with
+Media3. Parents are responsible for complying with the terms of the services they use.
 
 ## Trademarks
 

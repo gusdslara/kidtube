@@ -1,4 +1,4 @@
-# KidTube 2.0 — modernization plan
+# KidTube 2.0 — modernization plan (done)
 
 Scope: Android only (phones/tablets + Android TV / Fire TV), package `com.kidstv.app`, Kotlin.
 No iOS, desktop, web or watch versions.
@@ -90,3 +90,26 @@ release key (updates v1.3.1 in place).
 
 Risk: YouTube changes break extraction from time to time; the client list in `core/youtube` is the one
 place to update (same as Ultratube).
+
+## Status (2.0.0)
+
+Done: toolchain, modules, Hilt, DataStore (with v1 migration and PBKDF2 PIN), Room schema export and
+migration tests, app-client fallback, the Media3 player for all playback, WorkManager downloads,
+focused ViewModels, R8, Lint + ktlint in CI. Verified live: a "made for kids" video that NewPipe
+refuses resolves to 1080p for playback and 720p for download through the iOS client.
+
+Where the build differs from the plan above, on purpose:
+
+- **One player, no MediaSessionService.** A singleton ExoPlayer with a MediaSession (remote/headset
+  keys) is shared by every screen and the TV mirror. Background playback with the screen off is not a
+  goal for a kids' app, so no foreground playback service.
+- **Feature modules follow the existing screens**: `feature:home`, `feature:parents`,
+  `feature:remote`, `feature:phone`, `feature:tv` (instead of kid-home/watch/parents/tv-remote).
+  The phone and TV shells are still large composables; they now take focused ViewModels instead of
+  the old 1,018-line one. Splitting the shells into smaller files is follow-up work.
+- **No Navigation Compose / tv-material yet.** The tab and section state is a small enum per shell;
+  moving to type-safe routes and `androidx.tv:tv-material` would change the TV look and focus
+  behaviour and needs testing on a TV first.
+- **No baseline-profile module yet**: generating a profile needs a device run; `profileinstaller` is in.
+- Gradle runs on JDK 21+ (Robolectric needs it for SDK 36+); the app bytecode stays Java 17.
+

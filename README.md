@@ -44,11 +44,12 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
 - Storage management for uploaded videos.
 
 **Parents' area (always behind the PIN)**
-- **Search YouTube** inside the app (no API key) on the phone, the TV and the web panel. Each result can be
-  just **added** (streams) or **added and downloaded** (saved on the device up to 720p; downloaded copies
-  always play first).
+- **Search YouTube** inside the app (no API key) on the phone, the TV and the web panel, with silent
+  previews and a "Watch" page. Each result can be just **added** (streams) or **added and downloaded**
+  (saved on the device up to 720p in the background, resumable; downloaded copies always play first).
 - **What the child likes**: likes/dislikes, most watched, what they skip, time watched and interests.
-- The parents' session expires after 10 minutes of inactivity or when the screen locks.
+- The parents' session expires after 10 minutes of inactivity or when the screen turns off. Five wrong
+  PINs lock attempts for 30 seconds; the PIN is stored hashed with PBKDF2.
 
 **Recommendations for the child**
 - Home is sorted by an on-device algorithm (nothing leaves the device) that combines likes/dislikes,
@@ -57,12 +58,14 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
 
 **On the phone**
 - Same catalog, channels and history, with a screen lock that only the PIN can undo.
-- A YouTube Kids-style player: no seek bar, no YouTube controls; "Episode X of N".
+- A YouTube Kids-style player: no seek bar, no YouTube controls, **no ads**; "Episode X of N".
 - **Connect TV**: finds the TV on the network (or by address, e.g. `http://192.168.1.50:8787`) and sends
   videos to play there. **TV-only mode** via Miracast/Smart View turns the phone into a remote.
 
-> Limitation: YouTube does not allow downloading videos marked "made for kids" (many cartoons and kids'
-> songs). Those still stream, and the app says so.
+**No ads, any video.** KidTube does not use the YouTube embedded player: it extracts the video streams
+itself (NewPipeExtractor, falling back to YouTube's iOS/Android app clients for videos NewPipe cannot
+play, such as many "made for kids" ones) and plays them with its own Media3 player, up to 1080p on Wi-Fi
+and 480p on mobile data. The same streams are used for downloads.
 
 ## Screenshots
 
@@ -70,38 +73,26 @@ Screenshots are coming soon.
 
 ## Tech
 
-Kotlin + Jetpack Compose (Material 3), Room, Media3/ExoPlayer for local and downloaded videos, the
-official YouTube embedded player for streaming, NewPipeExtractor (search and downloads), OkHttp, Coil,
-ZXing (QR codes), NanoHTTPD (web panel). `minSdk 26`, `targetSdk 35`. The UI is in Portuguese (pt-BR).
+Kotlin 2.4, Jetpack Compose (Material 3), Hilt, Room, DataStore, WorkManager, Media3/ExoPlayer,
+NewPipeExtractor, OkHttp, Coil 3, ZXing, NanoHTTPD. `minSdk 26`, `targetSdk 36`, `compileSdk 37`.
+The UI is in Portuguese (pt-BR).
 
 ```
-app/src/main/java/com/kidstv/app/
-├── data/        Room (videos, playlists, history), repository, parents' PIN, storage,
-│                YouTube search/download, recommendations
-├── player/      YouTube player, local player, kid overlay, external display (mirroring)
-├── server/      TV local server, phone client, Parents' panel HTML
-├── ui/tv/       TV interface (D-pad)
-├── ui/mobile/   phone interface
-└── ui/components, ui/theme, util/
+app/                 Application (Hilt, WorkManager), MainActivity: phone or TV shell, TV mirror
+core/model           plain Kotlin models
+core/common          dispatchers, app scope, formatters, YouTube id parsing
+core/database        Room (schema 3, exported; migrations from 1), DAOs
+core/datastore       parental settings and PIN (PBKDF2), migrated from v1 SharedPreferences
+core/youtube         NewPipe + app-client fallback, stream selection, URL cache
+core/data            repositories, recommender, parent session, child lock, storage
+core/download        WorkManager downloads (resumable ranges, MP4 mux)
+core/player          the app-wide ExoPlayer, playback/queue/channels, kid player UI, TV mirror
+core/network         TV local server (Parents' panel), phone-to-TV client, NSD
+core/designsystem    theme and logo        core/ui   shared components
+feature/home         child's feed, channels, history     feature/parents   parents' area, YouTube search
+feature/remote       TV mode, pairing, QR panel          feature/phone, feature/tv   the two shells
+build-logic/         Gradle convention plugins
 ```
-
-> Formerly **MeuTube** / KidsTV. The visible name is now **KidTube**; the package id stays
-> `com.kidstv.app`.
-
-## Building
-
-Requires JDK 17 and the Android SDK (path in `local.properties`, not committed).
-
-```sh
-./gradlew assembleDebug              # APK in app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest          # unit tests
-KIDTUBE_LIVE_TESTS=true ./gradlew testDebugUnitTest --tests '*YouTubeServiceLiveTest*'  # real search/download
-./gradlew assembleRelease            # signed with keystore.properties if present, else the debug key
-```
-
-For a release-signed build, create `keystore.properties` in the project root with `storeFile`,
-`storePassword`, `keyAlias` and `keyPassword` (ignored by git). Pushing a `v*` tag runs the *Release*
-workflow, which builds the APK and publishes it with `SHA256SUMS.txt`.
 
 ## Credits
 
