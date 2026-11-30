@@ -112,11 +112,17 @@ class KidPlayer @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             if (_state.value.embedded) return
             val request = current ?: return
-            val refused = generateSequence(error.cause) { it.cause }
-                .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in setOf(403, 410) }
+            val causes = generateSequence(error.cause) { it.cause }.toList()
+            val refused = causes.any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in setOf(403, 410) }
+            val sabrFailed = causes.any { it is SabrStreamException }
+            // A SABR stream that broke twice: YouTube's embed is the last resort.
+            if (sabrFailed && request.retriedExpired && request.source is PlayableSource.YouTube) {
+                startEmbedded(request, player.currentPosition)
+                return
+            }
             // Stream URLs expire (or are bound to another IP after a network change):
             // resolve again once and continue where the child was.
-            if (refused && request.source is PlayableSource.YouTube && !request.retriedExpired) {
+            if ((refused || sabrFailed) && request.source is PlayableSource.YouTube && !request.retriedExpired) {
                 request.retriedExpired = true
                 resolver.invalidate(request.source.youtubeId)
                 load(request.videoId, request.source, player.currentPosition, keepRequest = request)

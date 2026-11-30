@@ -32,7 +32,10 @@ class StreamResolver @Inject constructor(private val client: YouTubeClient) {
             restricted[videoId]?.takeIf { nowMs - it < RESTRICTED_TTL_MS }?.let { throw StreamsRestrictedException(videoId) }
             cache[key]?.takeIf { it.expiresAtMs - SAFETY_MS > nowMs }
                 ?: try {
-                    client.streams(videoId, maxHeight, purpose).also { cache[key] = it }
+                    client.streams(videoId, maxHeight, purpose).also {
+                        // A SABR download stream is used once and released by the downloader.
+                        if (!(it.source == StreamSource.SABR && purpose == StreamPurpose.DOWNLOAD)) cache[key] = it
+                    }
                 } catch (e: StreamsRestrictedException) {
                     restricted[videoId] = nowMs
                     throw e

@@ -66,10 +66,14 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
 to YouTube's iOS/Android app clients for videos NewPipe cannot play) and plays them with its own Media3
 player, up to 1080p on Wi-Fi and 480p on mobile data. The same streams are used for downloads.
 
-**"Made for kids" videos** are the exception for now. Without a PO token, YouTube's servers serve only
-the first few MB of their streams. KidTube detects this before playing. These videos then play in
-YouTube's own embedded player, behind KidTube's controls, and YouTube may show ads there. They cannot
-be downloaded yet. Generating PO tokens on the device, as NewPipe does, is the next step.
+**"Made for kids" videos too (since 2.1).** YouTube serves these only to players that prove they
+are genuine (a PO token from Google's BotGuard), and only over SABR, the streaming protocol of its web
+player. Plain URLs stop after the first ~4 MB. For these videos KidTube briefly opens YouTube's own
+mobile player in a hidden, muted WebView. It copies the streaming session that player starts: the
+SABR URL, the PO token and the client info. Then it closes the page and streams the video with its
+own SABR client into the same Media3 player, up to 1080p. Downloads work the same way. If YouTube's
+player cannot start (for example, a WebView too old for document-start scripts), the video falls back
+to YouTube's embedded player as in 2.0.
 
 ## Screenshots
 

@@ -5,15 +5,18 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import com.kidstv.core.data.storage.DeviceStorageManager
+import com.kidstv.core.youtube.SabrStreams
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -21,13 +24,20 @@ import okhttp3.Request
 @Singleton
 class DownloadEngine @Inject constructor(
     private val http: OkHttpClient,
-    private val storage: DeviceStorageManager
+    private val storage: DeviceStorageManager,
+    private val sabr: SabrStreams
 ) {
     /**
      * Downloads [url] into [dest] in 8 MB ranges (YouTube throttles whole-file requests).
      * A partial file from an earlier attempt of the same size is resumed, not restarted.
+     * sabr:// URLs ("made for kids" videos) are streamed whole over SABR instead.
      */
     suspend fun fetch(url: String, userAgent: String, knownSize: Long, dest: File, maxBytes: Long, onBytes: (Long) -> Unit) {
+        if (SabrStreams.isSabr(url)) {
+            if (knownSize > maxBytes) throw QuotaExceededException()
+            runInterruptible(Dispatchers.IO) { sabr.download(url, dest, onBytes) }
+            return
+        }
         val sizeTag = File(dest.path + ".len")
         val resumable = knownSize > 0 && dest.exists() && sizeTag.exists() && sizeTag.readText().toLongOrNull() == knownSize
         if (!resumable) {
@@ -81,6 +91,11 @@ class DownloadEngine @Inject constructor(
             }
         }
         sizeTag.delete()
+    }
+
+    /** Frees a SABR stream once its tracks are on disk (or the download gave up). */
+    fun release(url: String?) {
+        if (url != null) sabr.release(url)
     }
 
     fun fetchThumbnail(url: String, name: String): String? = runCatching {

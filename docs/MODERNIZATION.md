@@ -106,10 +106,37 @@ playing. When the tail is refused, the resolver throws `StreamsRestrictedExcepti
 then plays the video in YouTube's IFrame embed (`EmbedPlayer`, one WebView, no touches, YouTube's
 controls hidden, driven by KidTube's overlay). Downloads say the video cannot be downloaded yet.
 
-Next (2.1): an on-device PO token provider, like NewPipe's `PoTokenWebView`. BotGuard runs in a hidden
-WebView: `jnn/v1/Create`, then `GenerateIT`, then one token per visitor data and video id. The token
-plugs into NewPipeExtractor's `PoTokenProvider`, so these videos stream and download fully without
-the embed. No account or API key is involved; each install mints its own tokens.
+**Done in 2.1: "made for kids" videos over SABR.** What the plan above expected did not work:
+- NewPipeExtractor v0.27.1 ignores `PoTokenProvider`: `setPoTokenProvider` is a no-op until it supports
+  SABR. Its only client, VISIONOS, refuses these videos.
+- The WEB clients only stream over SABR now. They have no plain URLs and no HLS.
+- PO tokens minted the NewPipe/bgutils way (BotGuard in an offline WebView, or in headless Chromium)
+  are not accepted by SABR's attestation. googlevideo answers stream protection status 2, then 3, and
+  stops after about 60 s. That is exactly what happens with no token at all, whatever the content
+  binding: video id or visitor data, encoded or not.
+- NewPipeExtractor's `n` deobfuscation fails on the current player.
+
+YouTube's own mobile player, running in an Android WebView, gets status 1 (OK). So 2.1 borrows its
+session:
+- `PlayerHarvester` loads `m.youtube.com/watch?v=…` in a hidden, muted WebView. A document-start
+  script (`assets/kidtube/harvest.js`) copies the player's first SABR request that carries a full PO
+  token (≥ 32 bytes; the very first request carries a 10-byte cold-start one). It takes the URL with
+  `n` already solved, the ustreamer config, the raw StreamerContext.ClientInfo and the token, plus the
+  player response. Then it destroys the page, about 3 s after loading it.
+- `SabrMedia` (`core/youtube/internal/sabr`) is KidTube's SABR client, a port of the request loop of
+  LuanRT's googlevideo (MIT). It has a hand-written protobuf codec and a UMP reader. It writes each
+  segment at its byte offset in the original file (found from the MP4 `sidx`), so the result is the
+  regular googlevideo MP4. Readers block until their bytes arrive, and a read far ahead seeks the
+  stream. Status 2/3 re-harvests at most every 30 s.
+- `SabrStreams` addresses these files as `sabr://<key>/video|audio` inside an ordinary
+  `ResolvedStreams.Split`. The player reads them through `SabrDataSource`; the downloader copies them
+  once complete and muxes them as before.
+- `FullAccessProbe` still decides when SABR is needed. The embed stays as the last resort: it is used
+  when the harvest fails, or when a SABR stream breaks twice during playback.
+
+Measured on a Galaxy A23 (Android 14, Nov 30 2026): a 29:36 "made for kids" album downloads fully at
+360p, 48.9 MB + 28.7 MB in 6.5 s, and plays at 1080p past the old 60 s / 4 MB limits. A 1:08 clip
+downloads at 720p (7.6 MB).
 
 Where the build differs from the plan above, on purpose:
 

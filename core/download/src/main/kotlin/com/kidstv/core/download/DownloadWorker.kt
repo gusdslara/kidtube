@@ -57,6 +57,7 @@ class DownloadWorker @AssistedInject constructor(
             val videoPart = File(tempDir, "${ytId}_v.part")
             val audioPart = File(tempDir, "${ytId}_a.part")
             var out: File? = null
+            var sabrUrl: String? = null
             try {
                 val streams = resolver.resolve(ytId, StreamQuality.DOWNLOAD_MAX_HEIGHT, StreamPurpose.DOWNLOAD)
                 val quota = parental.current().storageQuotaMb
@@ -65,6 +66,7 @@ class DownloadWorker @AssistedInject constructor(
                     is ResolvedStreams.Muxed -> Parts(streams.url, streams.sizeBytes, null, 0L)
                     is ResolvedStreams.Hls -> throw IOException("Transmissões ao vivo não podem ser baixadas.")
                 }
+                sabrUrl = videoUrl.takeIf { com.kidstv.core.youtube.SabrStreams.isSabr(it) }
                 val expected = videoSize.coerceAtLeast(0L) + audioSize.coerceAtLeast(0L)
                 val (fits, reason) = storage.canFitNewFile(expected, quota)
                 if (!fits) throw IOException(reason ?: "Sem espaço para baixar.")
@@ -92,6 +94,7 @@ class DownloadWorker @AssistedInject constructor(
                 }
                 videoPart.delete()
                 audioPart.delete()
+                engine.release(sabrUrl)
 
                 val thumb = video.youtubeId.let { engine.fetchThumbnail("https://i.ytimg.com/vi/$it/hqdefault.jpg", "yt_$it.jpg") }
                 val fresh = videos.get(videoId) ?: run {
@@ -112,9 +115,12 @@ class DownloadWorker @AssistedInject constructor(
                 // Stopped by the system (WorkManager runs it again, resuming the .part files) or
                 // cancelled by the parents (the repository resets the status after the cancel).
                 out?.delete()
+                engine.release(sabrUrl)
                 throw e
             } catch (e: Exception) {
                 out?.delete()
+                engine.release(sabrUrl)
+                if (sabrUrl != null) resolver.invalidate(ytId)
                 val transient = e is IOException && e !is DownloadEngine.QuotaExceededException &&
                     (e as? DownloadEngine.HttpStatusException)?.code?.let { it >= 500 } != false
                 if (transient && runAttemptCount < MAX_ATTEMPTS - 1) {
@@ -125,7 +131,7 @@ class DownloadWorker @AssistedInject constructor(
                 videoPart.delete()
                 audioPart.delete()
                 val message = when (e) {
-                    is StreamsRestrictedException -> "O YouTube ainda não libera o download deste vídeo (feito para crianças). Ele toca pelo player do YouTube."
+                    is StreamsRestrictedException -> "O YouTube não liberou o download deste vídeo (feito para crianças) agora. Tente de novo mais tarde."
                     is VideoUnavailableException -> "O YouTube não liberou este vídeo para download. Ele continua disponível por streaming."
                     else -> e.message ?: "Falha no download."
                 }

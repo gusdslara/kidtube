@@ -24,6 +24,7 @@ class YouTubeClientLiveTest {
         assertTrue(page.results.isNotEmpty())
     }
 
+    /** On the JVM there is no WebView to borrow YouTube's player session from (see SabrLiveTest). */
     @Test
     fun madeForKidsVideosAreFlaggedAsRestricted() = runTest {
         // Without a PO token googlevideo serves only the first ~4 MB of these videos (Nov 2026).

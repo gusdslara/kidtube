@@ -45,7 +45,8 @@ data class YouTubeSearchPage(val results: List<YouTubeVideoSummary>, val nextTok
 @Singleton
 class YouTubeClient @Inject constructor(
     private val http: OkHttpClient,
-    @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher
+    @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher,
+    private val restricted: RestrictedStreams = RestrictedStreams.NONE
 ) {
     private val service = ServiceList.YouTube
     private val fallback = AppClientFallback(http)
@@ -103,12 +104,17 @@ class YouTubeClient @Inject constructor(
 
     /**
      * Playable streams up to [maxHeight]. NewPipe first; when it refuses the video (made for kids,
-     * age gate, "not available") the iOS/Android app clients are asked for direct URLs.
+     * age gate, "not available") the iOS/Android app clients are asked for direct URLs. When
+     * googlevideo would cut those short, or nobody could resolve them, [restricted] streams the
+     * video over SABR with on-device PO tokens.
      *
-     * @throws StreamsRestrictedException when googlevideo would cut the streams short.
+     * @throws StreamsRestrictedException when googlevideo would cut the streams short and SABR failed.
      */
     suspend fun streams(videoId: String, maxHeight: Int, purpose: StreamPurpose): ResolvedStreams = withContext(io) {
-        resolveStreams(videoId, maxHeight, purpose).also { if (!probe.isFullyServed(it)) throw StreamsRestrictedException(videoId) }
+        val direct = runCatching { resolveStreams(videoId, maxHeight, purpose) }
+        direct.getOrNull()?.takeIf { probe.isFullyServed(it) }?.let { return@withContext it }
+        restricted.unlock(videoId, maxHeight, purpose)?.let { return@withContext it }
+        throw direct.exceptionOrNull() ?: StreamsRestrictedException(videoId)
     }
 
     private fun resolveStreams(videoId: String, maxHeight: Int, purpose: StreamPurpose): ResolvedStreams {
