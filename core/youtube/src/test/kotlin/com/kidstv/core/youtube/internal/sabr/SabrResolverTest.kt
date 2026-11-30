@@ -51,6 +51,17 @@ class SabrResolverTest {
     }
 
     @Test
+    fun tvUserAgentsBecomePhoneOnes() {
+        val tv = "Mozilla/5.0 (Linux; Android 11; AFTKA Build/RS8101; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Safari/537.36"
+        assertEquals(
+            "Mozilla/5.0 (Linux; Android 11; AFTKA Build/RS8101; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36",
+            PlayerHarvester.phoneUserAgent(tv)
+        )
+        val phone = "Mozilla/5.0 (Linux; Android 14; SM-A235M Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/142.0.0.0 Mobile Safari/537.36"
+        assertEquals(phone, PlayerHarvester.phoneUserAgent(phone))
+    }
+
+    @Test
     fun rawClientInfoIsSentVerbatim() {
         val raw = ProtoWriter().apply { int(16, 2) }.toByteArray()
         val request = SabrRequest(

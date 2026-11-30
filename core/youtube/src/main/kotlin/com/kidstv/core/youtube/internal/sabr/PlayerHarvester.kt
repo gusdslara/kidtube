@@ -2,6 +2,7 @@ package com.kidstv.core.youtube.internal.sabr
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
@@ -76,16 +77,26 @@ internal class PlayerHarvester @Inject constructor(@param:ApplicationContext pri
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createView(host: Host): WebView {
-        check(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) { "WebView too old (no document-start scripts)" }
         val script = context.assets.open(SCRIPT).bufferedReader().use { it.readText() }
+        val documentStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         return WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
-            settings.userAgentString = WebSettings.getDefaultUserAgent(context)
+            settings.userAgentString = phoneUserAgent(WebSettings.getDefaultUserAgent(context))
             addJavascriptInterface(host, "KidTubeHarvest")
-            WebViewCompat.addDocumentStartJavaScript(this, script, setOf("https://m.youtube.com"))
-            webViewClient = WebViewClient()
+            if (documentStart) WebViewCompat.addDocumentStartJavaScript(this, script, setOf("https://m.youtube.com"))
+            webViewClient = object : WebViewClient() {
+                // Older WebViews (some TV boxes) have no document-start scripts: inject as the page
+                // starts instead, before YouTube's player code loads. harvest.js installs once.
+                override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                    if (!documentStart && url?.startsWith("https://m.youtube.com/") == true) view.evaluateJavascript(script, null)
+                }
+
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    if (!documentStart && url?.startsWith("https://m.youtube.com/") == true) view.evaluateJavascript(script, null)
+                }
+            }
             layout(0, 0, 1280, 720) // a size, so the player picks real formats; never attached to a window
         }
     }
@@ -141,6 +152,16 @@ internal class PlayerHarvester @Inject constructor(@param:ApplicationContext pri
                 val f = runCatching { r.next() }.getOrNull() ?: return null
                 if (f.number == number && f.wireType == 2) return f.bytes
             }
+        }
+
+        /**
+         * The WebView's own User-Agent as a phone's: TVs and tablets leave out "Mobile", and then
+         * m.youtube.com may serve something else than its mobile player. Engine and version stay real.
+         */
+        internal fun phoneUserAgent(default: String): String = when {
+            default.contains(" Mobile") -> default
+            default.contains(" Safari/") -> default.replaceFirst(" Safari/", " Mobile Safari/")
+            else -> "$default Mobile"
         }
 
         internal fun tokenOf(body: ByteArray): ByteArray? = field(body, 19)?.let { field(it, 2) }

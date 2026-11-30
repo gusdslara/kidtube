@@ -136,7 +136,10 @@ session:
 
 Measured on a Galaxy A23 (Android 14, Nov 30 2026): a 29:36 "made for kids" album downloads fully at
 360p, 48.9 MB + 28.7 MB in 6.5 s, and plays at 1080p past the old 60 s / 4 MB limits. A 1:08 clip
-downloads at 720p (7.6 MB).
+downloads at 720p (7.6 MB). On an Android TV 11 emulator (WebView 90, the oldest engine tested), the
+same album plays at 1080p in the TV player and downloads at 720p through the TV UI. TVs and tablets
+get a phone User-Agent for the harvest, so m.youtube.com serves its mobile player. WebViews without
+document-start scripts get `harvest.js` injected when the page starts instead.
 
 Where the build differs from the plan above, on purpose:
 
