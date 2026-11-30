@@ -175,6 +175,24 @@ fun TvAppShell(
     var typedChannelDigits by remember { mutableStateOf("") }
 
     val activeChannel = playlists.firstOrNull { it.channel.id == activeChannelId }
+    val syncState by tvPanel.syncState.collectAsState()
+
+    // Seções dos pais pedem a senha (ou criam a primeira) antes de abrir
+    val openSection: (TvSection) -> Unit = { section ->
+        when {
+            !section.parentOnly || parentUnlocked -> currentSection = section
+
+            !parental.hasPinConfigured -> {
+                pendingSectionAfterUnlock = section
+                showSetupPinDialog = true
+            }
+
+            else -> {
+                pendingSectionAfterUnlock = section
+                showParentPinDialog = true
+            }
+        }
+    }
     val catalogByYtId = remember(allVideos) {
         allVideos.filter { !it.youtubeId.isNullOrBlank() }.associateBy { it.youtubeId!! }
     }
@@ -439,21 +457,7 @@ fun TvAppShell(
                                 }
                                 val selected = currentSection == section
                                 Button(
-                                    onClick = {
-                                        when {
-                                            !section.parentOnly || parentUnlocked -> currentSection = section
-
-                                            !parental.hasPinConfigured -> {
-                                                pendingSectionAfterUnlock = section
-                                                showSetupPinDialog = true
-                                            }
-
-                                            else -> {
-                                                pendingSectionAfterUnlock = section
-                                                showParentPinDialog = true
-                                            }
-                                        }
-                                    },
+                                    onClick = { openSection(section) },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (selected) KidsColors.Primary else KidsColors.SurfaceVariant,
                                         contentColor = if (selected) Color(0xFF041E2E) else KidsColors.TextPrimary
@@ -536,7 +540,9 @@ fun TvAppShell(
                         }
 
                         when (currentSection) {
-                            TvSection.CHANNELS -> {
+                            TvSection.CHANNELS -> if (allVideos.isEmpty() && playlists.isEmpty()) {
+                                TvEmptyState(onOpenSetup = { openSection(TvSection.QR_SETUP) })
+                            } else {
                                 CableTvGuideContent(
                                     channels = playlists,
                                     activeChannelId = activeChannelId,
@@ -568,7 +574,7 @@ fun TvAppShell(
                                             OutlinedButton(onClick = { currentSection = TvSection.QR_SETUP }) {
                                                 Icon(Icons.Rounded.QrCode2, contentDescription = null)
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Configurar pelo Celular (QR)")
+                                                Text("Configurar pelo celular")
                                             }
                                             Button(onClick = { showAddDialog = true }) {
                                                 Icon(Icons.Rounded.Add, contentDescription = null)
@@ -580,7 +586,7 @@ fun TvAppShell(
                                 }
                                 Spacer(Modifier.height(16.dp))
                                 if (allVideos.isEmpty()) {
-                                    TvEmptyState(onOpenQr = { currentSection = TvSection.QR_SETUP })
+                                    TvEmptyState(onOpenSetup = { openSection(TvSection.QR_SETUP) })
                                 } else {
                                     LazyVerticalGrid(
                                         columns = GridCells.Adaptive(minSize = 260.dp),
@@ -733,11 +739,14 @@ fun TvAppShell(
                             }
 
                             TvSection.QR_SETUP -> {
-                                TvQrConfigurationScreen(
+                                TvSetupScreen(
+                                    tvName = tvPanel.tvName,
                                     hasPinConfigured = parental.hasPinConfigured,
                                     qrState = qrState,
+                                    syncState = syncState,
                                     storage = storage,
-                                    onRetry = { tvPanel.startTvQrServer() }
+                                    onRetry = { tvPanel.startTvQrServer() },
+                                    onOpenChannels = { currentSection = TvSection.CHANNELS }
                                 )
                             }
 
@@ -919,7 +928,7 @@ fun TvAppShell(
 }
 
 @Composable
-private fun TvEmptyState(onOpenQr: () -> Unit) {
+private fun TvEmptyState(onOpenSetup: () -> Unit) {
     Card(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, KidsColors.Border),
@@ -932,142 +941,16 @@ private fun TvEmptyState(onOpenQr: () -> Unit) {
         ) {
             Text("Nenhum vídeo na TV ainda", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Use o celular para enviar vídeos ou colar URLs do YouTube rapidamente via QR Code.",
+                "Copie a biblioteca do celular da criança pelo Wi-Fi, ou leia um QR Code com qualquer celular " +
+                    "para buscar no YouTube e colar links.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = KidsColors.TextSecondary
             )
-            Button(onClick = onOpenQr) {
+            Button(onClick = onOpenSetup) {
                 Icon(Icons.Rounded.QrCode2, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Configurar pelo Celular (QR Code)")
+                Text("Configurar pelo celular")
             }
         }
-    }
-}
-
-@Composable
-private fun TvQrConfigurationScreen(
-    hasPinConfigured: Boolean,
-    qrState: TvQrSessionState,
-    storage: StorageSnapshot,
-    onRetry: () -> Unit
-) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val wideLayout = maxWidth >= 620.dp
-        val qrSize = if (wideLayout) 260.dp else 210.dp
-        if (wideLayout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TvQrCardBox(qrState = qrState, sizeDp = qrSize)
-                TvQrInfoColumn(
-                    hasPinConfigured = hasPinConfigured,
-                    qrState = qrState,
-                    storage = storage,
-                    onRetry = onRetry,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                TvQrCardBox(qrState = qrState, sizeDp = qrSize)
-                TvQrInfoColumn(
-                    hasPinConfigured = hasPinConfigured,
-                    qrState = qrState,
-                    storage = storage,
-                    onRetry = onRetry,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TvQrCardBox(qrState: TvQrSessionState, sizeDp: androidx.compose.ui.unit.Dp) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        modifier = Modifier.size(sizeDp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val qrBitmap = qrState.qrBitmap
-            if (qrBitmap != null) {
-                Image(
-                    bitmap = qrBitmap.asImageBitmap(),
-                    contentDescription = "QR Code de configuração",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                )
-            } else {
-                Text(
-                    text = qrState.error ?: "Gerando QR Code...",
-                    color = Color.Black,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TvQrInfoColumn(
-    hasPinConfigured: Boolean,
-    qrState: TvQrSessionState,
-    storage: StorageSnapshot,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Configurar TV pelo Celular", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = if (!hasPinConfigured) {
-                "1. Aponte a câmera do celular para o QR Code.\n" +
-                    "2. Como é a primeira vez, o celular vai pedir para criar a senha dos pais.\n" +
-                    "3. Depois você poderá colar URLs do YouTube, enviar vídeos do celular e gerenciar canais."
-            } else {
-                "1. Leia o QR Code no celular (mesmo Wi-Fi da TV).\n" +
-                    "2. Digite a senha dos pais para abrir o painel.\n" +
-                    "3. Adicione vídeos do YouTube ou envie arquivos do celular controlando o espaço da TV."
-            },
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        if (qrState.url != null) {
-            Surface(
-                color = KidsColors.Surface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, KidsColors.Border)
-            ) {
-                Text(
-                    text = qrState.url.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = KidsColors.Primary,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        } else {
-            Button(onClick = onRetry) { Text("Tentar novamente") }
-        }
-
-        StorageStatusCard(snapshot = storage)
-        Text(
-            text = "Espaço disponível para novos uploads: ${Formatters.formatBytes(storage.remainingAllowedBytes)}",
-            style = MaterialTheme.typography.bodySmall
-        )
     }
 }

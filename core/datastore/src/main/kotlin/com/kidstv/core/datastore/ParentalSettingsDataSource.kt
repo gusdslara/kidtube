@@ -58,6 +58,25 @@ class ParentalSettingsDataSource @Inject constructor(
         return ok
     }
 
+    /** The stored PIN hash (to copy the same PIN to the family's TV), or null without a PIN. */
+    suspend fun pinHash(): PinHasher.Hashed? {
+        val p = dataStore.data.first()
+        val salt = p[Keys.PIN_SALT] ?: return null
+        val hash = p[Keys.PIN_HASH]?.takeIf(String::isNotBlank) ?: return null
+        return PinHasher.Hashed(p[Keys.PIN_ALGO] ?: PinHasher.ALGO_LEGACY_SHA256, salt, hash)
+    }
+
+    /** Saves a PIN hash made on another device (only PBKDF2). Returns false if it is not valid. */
+    suspend fun setPinHash(hashed: PinHasher.Hashed): Boolean {
+        if (hashed.algorithm != PinHasher.ALGO_PBKDF2 || hashed.salt.isBlank() || hashed.hash.isBlank()) return false
+        dataStore.edit {
+            it[Keys.PIN_ALGO] = hashed.algorithm
+            it[Keys.PIN_SALT] = hashed.salt
+            it[Keys.PIN_HASH] = hashed.hash
+        }
+        return true
+    }
+
     suspend fun setKidLockActive(active: Boolean) = edit { it[Keys.KID_LOCK_ACTIVE] = active }
 
     suspend fun setForceTvListOnlyMode(enabled: Boolean) = edit { it[Keys.FORCE_TV_LIST_ONLY] = enabled }

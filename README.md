@@ -38,9 +38,19 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
 - Video feed, local search and watch history.
 - Numbered channels/playlists: `Channel +` / `Channel -`, type a channel number, and a **Guide**.
 - Parental lock with a PIN to leave kid mode or change settings.
-- **Parents' panel from the phone**: the TV shows a QR code; in the phone's browser parents can paste
-  YouTube URLs, upload videos from the phone and manage channels. The TV runs a local server (NanoHTTPD)
-  and announces itself on the network via NSD (`_kidstv._tcp`).
+- **Set up the TV from a phone in a minute** (*Set up with phone*, behind the PIN; a TV with no videos
+  opens on it). Two ways, both over the home Wi-Fi:
+  - **Copy from the child's phone**: on the phone, *Parents › Settings › Copy library to the TV* finds the TV (NSD,
+    or its address), asks for the TV's parents' PIN and copies the YouTube videos, channels in order and,
+    optionally, likes and the parents' settings (same PIN, storage limit, mobile-data quality). Videos
+    are matched by YouTube id and channels by name, so copying twice adds nothing twice, and nothing on
+    the TV is deleted. Downloads are not copied: the TV streams the videos or, if asked, downloads its
+    own copies. Videos stored only on the phone stay there.
+  - **QR code for any phone**: scanning it opens a mobile page served by the TV (NanoHTTPD), behind the
+    TV's PIN: search YouTube, paste several links at once, pick or create a channel, upload videos
+    from the phone, manage channels and storage. On the child's Android phone the same page offers to
+    open KidTube there and copy its library.
+  The TV starts its local server when that screen opens and announces itself via NSD (`_kidstv._tcp`).
 - Storage management for uploaded videos.
 
 **Parents' area (always behind the PIN)**
@@ -52,7 +62,8 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
   PINs lock attempts for 30 seconds; the PIN is stored hashed with PBKDF2.
 
 **Recommendations for the child**
-- Home is sorted by an on-device algorithm (nothing leaves the device) that combines likes/dislikes,
+- Home is sorted by an on-device algorithm (nothing leaves the device; parents may copy likes to their
+  own TV) that combines likes/dislikes,
   videos finished, repeated or skipped, title/channel similarity, freshness and anti-repetition.
   Autoplay skips disliked videos.
 
@@ -60,7 +71,7 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
 - Same catalog, channels and history, with a screen lock that only the PIN can undo.
 - A YouTube Kids-style player: no seek bar, no YouTube controls, no ads in KidTube's own player; "Episode X of N".
 - **Connect TV**: finds the TV on the network (or by address, e.g. `http://192.168.1.50:8787`) and sends
-  videos to play there. **TV-only mode** via Miracast/Smart View turns the phone into a remote.
+  videos to play there. **Copy library to the TV** sends the phone's catalog to a KidTube TV. **TV-only mode** via Miracast/Smart View turns the phone into a remote.
 
 **No ads, almost any video.** KidTube extracts the video streams itself (NewPipeExtractor, falling back
 to YouTube's iOS/Android app clients for videos NewPipe cannot play) and plays them with its own Media3
@@ -98,7 +109,7 @@ core/player          the app-wide ExoPlayer, playback/queue/channels, kid player
 core/network         TV local server (Parents' panel), phone-to-TV client, NSD
 core/designsystem    theme and logo        core/ui   shared components
 feature/home         child's feed, channels, history     feature/parents   parents' area, YouTube search
-feature/remote       TV mode, pairing, QR panel          feature/phone, feature/tv   the two shells
+feature/remote       TV mode, pairing, QR panel, library copy         feature/phone, feature/tv   the two shells
 build-logic/         Gradle convention plugins
 ```
 

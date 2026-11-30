@@ -8,6 +8,7 @@ import com.kidstv.core.model.AddedFrom
 import com.kidstv.core.network.QrCodes
 import com.kidstv.core.network.TvLocalServer
 import com.kidstv.core.network.TvRemoteCommand
+import com.kidstv.core.network.TvSyncState
 import com.kidstv.core.player.PlaybackManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -25,7 +26,7 @@ data class TvQrSessionState(
     val error: String? = null
 )
 
-/** TV side: the Parents' panel server shown as a QR code, and videos sent from a phone. */
+/** TV side: the Parents' panel server shown as a QR code, videos sent from a phone and copied libraries. */
 @HiltViewModel
 class TvPanelViewModel @Inject constructor(
     private val server: TvLocalServer,
@@ -34,6 +35,12 @@ class TvPanelViewModel @Inject constructor(
 ) : ViewModel() {
     private val _tvQrState = MutableStateFlow(TvQrSessionState())
     val tvQrState: StateFlow<TvQrSessionState> = _tvQrState.asStateFlow()
+
+    /** A phone copying its library here ("Copy library to the TV"). */
+    val syncState: StateFlow<TvSyncState> = server.syncState
+
+    /** How phones list this TV. */
+    val tvName: String get() = server.deviceName
 
     init {
         viewModelScope.launch {

@@ -15,9 +15,19 @@ YouTube, recomendações nem comentários: só o que foi adicionado.
 - Feed de vídeos, busca local, histórico de assistidos.
 - Canais/playlists numerados: `Canal +` / `Canal -`, digitar o número do canal e **Guia**.
 - Trava parental com senha (PIN) para sair do modo criança e mexer nas configurações.
-- **Painel dos Pais pelo celular**: a TV mostra um QR Code; no navegador do celular dá para
-  colar URLs do YouTube, enviar vídeos do celular e gerenciar canais. A TV sobe um
-  servidor local (NanoHTTPD) e se anuncia na rede via NSD (`_kidstv._tcp`).
+- **Configurar a TV pelo celular em um minuto** (*Configurar c/ Celular*, com a senha; uma TV sem
+  vídeos já abre nela). Dois jeitos, ambos pelo Wi-Fi de casa:
+  - **Copiar do celular da criança**: no celular, *Pais › Ajustes › Copiar biblioteca para a TV*
+    acha a TV (NSD, ou pelo endereço), pede a senha dos pais da TV e copia os vídeos do YouTube, os
+    canais na ordem e, se quiser, as curtidas e os ajustes dos pais (mesma senha, limite de espaço,
+    qualidade no 4G). Vídeos casam pelo id do YouTube e canais pelo nome: copiar duas vezes não duplica
+    nada, e nada da TV é apagado. Downloads não são copiados: a TV toca pela internet ou, se pedir,
+    baixa as cópias dela. Vídeos salvos só no celular ficam nele.
+  - **QR Code para qualquer celular**: abre uma página servida pela TV (NanoHTTPD), com a senha da TV:
+    buscar no YouTube, colar vários links de uma vez, escolher ou criar um canal, enviar vídeos do
+    celular, gerenciar canais e espaço. No Android da criança, a mesma página oferece abrir o KidTube
+    e copiar a biblioteca dele.
+  A TV liga o servidor local ao abrir essa tela e se anuncia na rede via NSD (`_kidstv._tcp`).
 - Controle do espaço de armazenamento da TV para os vídeos enviados.
 
 **Área dos pais (sempre com a senha/PIN)**
@@ -31,7 +41,8 @@ YouTube, recomendações nem comentários: só o que foi adicionado.
   bloqueiam novas tentativas por 30 segundos; o PIN fica guardado com hash PBKDF2.
 
 **Recomendação para a criança**
-- O Início é ordenado por um algoritmo local (nada sai do aparelho) que combina gostei/não gostei,
+- O Início é ordenado por um algoritmo local (nada sai do aparelho; os pais podem copiar as curtidas
+  para a própria TV) que combina gostei/não gostei,
   vídeos assistidos até o fim, repetidos ou pulados, semelhança de título e canal, novidade e anti-repetição.
   A fila automática pula vídeos marcados com "não gostei".
 
@@ -52,7 +63,8 @@ tocar no player incorporado do YouTube, como na 2.0.
 **No celular**
 - Mesmo catálogo, canais e histórico, com trava de tela.
 - **Conectar TV**: acha a TV na rede (ou pelo endereço, ex. `http://192.168.1.50:8787`) e
-  manda vídeos para tocar lá.
+  manda vídeos para tocar lá. **Copiar biblioteca para a TV** manda o catálogo do celular para uma
+  TV com KidTube.
 - **Espelhar na TV**: atalho para Miracast/Smart View e modo "Só lista no celular",
   que mostra o vídeo no display externo.
 

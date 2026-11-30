@@ -3,12 +3,17 @@ package com.kidstv.core.network
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import com.kidstv.core.common.DeviceInfo
+import com.kidstv.core.common.displayName
 import com.kidstv.core.data.repository.ChannelRepository
 import com.kidstv.core.data.repository.KnownYouTubeMetadata
 import com.kidstv.core.data.repository.ParentalRepository
 import com.kidstv.core.data.repository.StorageRepository
 import com.kidstv.core.data.repository.VideoRepository
 import com.kidstv.core.data.storage.DeviceStorageManager
+import com.kidstv.core.data.sync.LibrarySync
+import com.kidstv.core.data.sync.SyncJson
+import com.kidstv.core.data.sync.SyncSummary
 import com.kidstv.core.model.AddedFrom
 import com.kidstv.core.model.Video
 import com.kidstv.core.youtube.YouTubeClient
@@ -23,11 +28,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** A phone copying its library to this TV ("Copy library to the TV"), for the TV's setup screen. */
+sealed interface TvSyncState {
+    data object Idle : TvSyncState
+    data class Receiving(val sourceDevice: String) : TvSyncState
+    data class Done(val summary: SyncSummary) : TvSyncState
+    data class Failed(val message: String) : TvSyncState
+}
 
 sealed interface TvRemoteCommand {
     data class PlayVideo(val videoId: Long) : TvRemoteCommand
@@ -36,7 +52,8 @@ sealed interface TvRemoteCommand {
 
 /**
  * The TV's local web server: the Parents' panel opened from the QR code (add/upload videos,
- * channels, quota) and the phone's "play on TV" endpoint. PIN-protected sessions, throttled login.
+ * channels, quota), the phone's "play on TV" endpoint and "copy the phone's library to the TV".
+ * PIN-protected sessions, throttled login.
  */
 @Singleton
 class TvLocalServer @Inject constructor(
@@ -46,7 +63,8 @@ class TvLocalServer @Inject constructor(
     private val parental: ParentalRepository,
     private val storage: StorageRepository,
     private val storageManager: DeviceStorageManager,
-    private val youtube: YouTubeClient
+    private val youtube: YouTubeClient,
+    private val librarySync: LibrarySync
 ) : NanoHTTPD(DEFAULT_PORT) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -57,6 +75,12 @@ class TvLocalServer @Inject constructor(
 
     private val _remoteCommands = MutableSharedFlow<TvRemoteCommand>(extraBufferCapacity = 16)
     val remoteCommands: SharedFlow<TvRemoteCommand> = _remoteCommands.asSharedFlow()
+
+    private val _syncState = MutableStateFlow<TvSyncState>(TvSyncState.Idle)
+    val syncState: StateFlow<TvSyncState> = _syncState.asStateFlow()
+
+    /** Shown on phones that find this TV ("KidTube - Sala"). */
+    val deviceName: String by lazy { DeviceInfo.displayName(context) }
 
     private var nsdManager: NsdManager? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -91,6 +115,8 @@ class TvLocalServer @Inject constructor(
                         put("hasPinConfigured", parental.settings.value.hasPinConfigured)
                         put("authenticated", authed)
                         put("appName", "KidTube")
+                        put("deviceName", deviceName)
+                        put("syncFormat", com.kidstv.core.data.sync.LibrarySnapshot.FORMAT)
                     }
                     jsonResponse(Response.Status.OK, json)
                 }
@@ -167,6 +193,11 @@ class TvLocalServer @Inject constructor(
                     jsonResponse(Response.Status.OK, JSONObject().put("quotaMb", quotaMb))
                 }
 
+                method == Method.POST && uri == "/api/sync/import" -> {
+                    if (!isAuthenticated(session)) return unauthorized()
+                    handleSyncImport(session)
+                }
+
                 method == Method.POST && uri == "/api/tv/play" -> {
                     if (!isAuthenticated(session)) return unauthorized()
                     val body = readJsonBody(session)
@@ -186,6 +217,30 @@ class TvLocalServer @Inject constructor(
         } catch (e: Exception) {
             errorResponse(Response.Status.INTERNAL_ERROR, e.message ?: "Erro interno")
         }
+    }
+
+    private fun handleSyncImport(session: IHTTPSession): Response {
+        val length = session.headers["content-length"]?.toLongOrNull() ?: 0L
+        if (length > MAX_SYNC_BYTES) return errorResponse(Response.Status.PAYLOAD_TOO_LARGE, "Biblioteca grande demais para copiar de uma vez.")
+        val body = HashMap<String, String>().also { session.parseBody(it) }["postData"].orEmpty()
+        val request = runCatching { SyncJson.decodeRequest(body) }.getOrElse {
+            val message = (it as? IllegalArgumentException)?.message?.takeIf { m -> m.startsWith("Atualize") }
+                ?: "Não foi possível ler a biblioteca enviada pelo celular."
+            _syncState.value = TvSyncState.Failed(message)
+            return errorResponse(Response.Status.BAD_REQUEST, message)
+        }
+        _syncState.value = TvSyncState.Receiving(request.snapshot.sourceDevice.ifBlank { "celular" })
+        return runCatching { runBlocking { librarySync.import(request) } }.fold(
+            onSuccess = { summary ->
+                _syncState.value = TvSyncState.Done(summary)
+                newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", SyncJson.encodeSummary(summary))
+            },
+            onFailure = {
+                val message = "Falha ao copiar a biblioteca: ${it.message ?: "erro interno"}"
+                _syncState.value = TvSyncState.Failed(message)
+                errorResponse(Response.Status.INTERNAL_ERROR, message)
+            }
+        )
     }
 
     private fun handleAuthSetup(session: IHTTPSession): Response {
@@ -391,7 +446,7 @@ class TvLocalServer @Inject constructor(
             val manager = context.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
             nsdManager = manager
             val info = NsdServiceInfo().apply {
-                serviceName = "KidTube"
+                serviceName = "KidTube - $deviceName".take(63)
                 serviceType = "_kidstv._tcp."
                 setPort(port)
             }
@@ -420,5 +475,6 @@ class TvLocalServer @Inject constructor(
         const val DEFAULT_PORT = 8787
         private const val MAX_PIN_ATTEMPTS = 5
         private const val PIN_LOCKOUT_MS = 30_000L
+        private const val MAX_SYNC_BYTES = 8L * 1024 * 1024
     }
 }

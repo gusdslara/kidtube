@@ -1,6 +1,7 @@
 package com.kidstv.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -36,6 +37,7 @@ import com.kidstv.feature.parents.ParentsViewModel
 import com.kidstv.feature.parents.ProvideYouTubeLoader
 import com.kidstv.feature.phone.MobileAppShell
 import com.kidstv.feature.remote.TvConnection
+import com.kidstv.feature.remote.TvSyncLink
 import com.kidstv.feature.tv.TvAppShell
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -76,6 +78,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         askNotificationPermission()
+        if (savedInstanceState == null) handleLink(intent)
 
         // Child lock watchdog: Android lets Back + Recents unpin without a PIN, so pin again.
         lifecycleScope.launch {
@@ -130,6 +133,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
+    /** kidtube://tv-sync?tv=… from the TV's QR page: "Copy library to the TV" (phones only). */
+    private fun handleLink(intent: Intent?) {
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        if (isAndroidTv) return
+        TvSyncLink.offer(uri.scheme, uri.host, uri.getQueryParameter("tv"))
     }
 
     override fun onResume() {
