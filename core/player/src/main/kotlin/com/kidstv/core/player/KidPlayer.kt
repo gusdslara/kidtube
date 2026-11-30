@@ -14,7 +14,9 @@ import androidx.media3.session.MediaSession
 import com.kidstv.core.common.di.ApplicationScope
 import com.kidstv.core.data.repository.ParentalRepository
 import com.kidstv.core.model.StreamQuality
+import com.kidstv.core.player.embed.EmbedPlayer
 import com.kidstv.core.youtube.StreamResolver
+import com.kidstv.core.youtube.StreamsRestrictedException
 import com.kidstv.core.youtube.VideoUnavailableException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -36,7 +38,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The app's one video player. ExoPlayer plays our own extracted streams (no YouTube embed, so no
- * ads and no "playback disabled outside YouTube"), downloaded files and device videos. The phone
+ * ads and no "playback disabled outside YouTube"), downloaded files and device videos. Videos
+ * whose streams googlevideo cuts short ("made for kids" without a PO token) play in YouTube's
+ * embed ([EmbedPlayer]) behind the same controls and [state]. The phone
  * page, mini-player, fullscreen, the TV and the mirrored screen all attach to this same instance,
  * so switching between them never reloads the video. A MediaSession routes remote/headset keys.
  */
@@ -46,6 +50,7 @@ class KidPlayer @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val resolver: StreamResolver,
     private val sources: MediaSources,
+    private val embed: EmbedPlayer,
     private val parental: ParentalRepository,
     @ApplicationScope appScope: CoroutineScope
 ) {
@@ -83,6 +88,7 @@ class KidPlayer @Inject constructor(
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (_state.value.embedded) return // ExoPlayer was stopped for the embed
             val phase = when (playbackState) {
                 Player.STATE_BUFFERING -> PlayerState.Phase.BUFFERING
 
@@ -99,10 +105,12 @@ class KidPlayer @Inject constructor(
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (_state.value.embedded) return
             _state.update { it.copy(playWhenReady = playWhenReady) }
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (_state.value.embedded) return
             val request = current ?: return
             val refused = generateSequence(error.cause) { it.cause }
                 .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in setOf(403, 410) }
@@ -128,8 +136,13 @@ class KidPlayer @Inject constructor(
                 PlayerState.Phase.ERROR, PlayerState.Phase.IDLE -> Unit
 
                 PlayerState.Phase.ENDED -> {
-                    player.seekTo(startMs.coerceAtLeast(0L))
-                    player.playWhenReady = true
+                    if (_state.value.embedded) {
+                        embed.seekTo(startMs.coerceAtLeast(0L))
+                        embed.play()
+                    } else {
+                        player.seekTo(startMs.coerceAtLeast(0L))
+                        player.playWhenReady = true
+                    }
                     return
                 }
 
@@ -138,6 +151,7 @@ class KidPlayer @Inject constructor(
         }
         current = request
         loadJob?.cancel()
+        embed.stop()
         _state.value = PlayerState(videoId = videoId, phase = PlayerState.Phase.RESOLVING, playWhenReady = true, positionMs = startMs)
         loadJob = scope.launch {
             try {
@@ -150,12 +164,58 @@ class KidPlayer @Inject constructor(
                 player.playWhenReady = true
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: StreamsRestrictedException) {
+                startEmbedded(request, startMs)
             } catch (e: VideoUnavailableException) {
                 fail(PlayerError("Este vídeo não está disponível no YouTube.", unavailable = true))
             } catch (e: Exception) {
                 fail(PlayerError("Sem conexão com o YouTube agora. Verifique a internet.", unavailable = false))
             }
         }
+    }
+
+    /** Plays [request] in YouTube's embed; it stays in RESOLVING (thumbnail) until it really plays. */
+    private fun startEmbedded(request: Request, startMs: Long) {
+        val source = request.source as? PlayableSource.YouTube ?: return
+        player.stop()
+        player.clearMediaItems()
+        _state.update { it.copy(embedded = true, phase = PlayerState.Phase.RESOLVING, playWhenReady = true) }
+        embed.listener = object : EmbedPlayer.Listener {
+            override fun onState(state: Int) {
+                if (current !== request) return
+                when (state) {
+                    EMBED_PLAYING -> _state.update { it.copy(phase = PlayerState.Phase.READY, playWhenReady = true, error = null) }
+
+                    EMBED_PAUSED -> _state.update { it.copy(phase = PlayerState.Phase.READY, playWhenReady = false) }
+
+                    EMBED_BUFFERING -> _state.update {
+                        if (it.phase == PlayerState.Phase.RESOLVING) it else it.copy(phase = PlayerState.Phase.BUFFERING)
+                    }
+
+                    EMBED_ENDED -> {
+                        _state.update { it.copy(phase = PlayerState.Phase.ENDED, playWhenReady = false) }
+                        _ended.tryEmit(request.videoId)
+                    }
+                }
+            }
+
+            override fun onProgress(positionMs: Long, durationMs: Long) {
+                if (current !== request || positionMs <= 0L) return
+                _state.update { it.copy(positionMs = positionMs, durationMs = durationMs.takeIf { d -> d > 0 } ?: it.durationMs) }
+            }
+
+            override fun onError(code: Int) {
+                if (current !== request) return
+                fail(
+                    if (code in EmbedPlayer.UNAVAILABLE_CODES) {
+                        PlayerError("Este vídeo não pode ser tocado fora do YouTube.", unavailable = true)
+                    } else {
+                        PlayerError("Não foi possível carregar este vídeo agora.", unavailable = false)
+                    }
+                )
+            }
+        }
+        embed.load(source.youtubeId, startMs)
     }
 
     /** Tries the current video again (after an error). */
@@ -166,22 +226,48 @@ class KidPlayer @Inject constructor(
     }
 
     fun togglePlay() {
+        val s = _state.value
+        if (s.embedded) {
+            when {
+                s.phase == PlayerState.Phase.ENDED -> {
+                    embed.seekTo(0L)
+                    embed.play()
+                }
+
+                s.playWhenReady -> embed.pause()
+
+                else -> embed.play()
+            }
+            _state.update { it.copy(playWhenReady = !s.playWhenReady || s.phase == PlayerState.Phase.ENDED) }
+            return
+        }
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
         player.playWhenReady = !player.playWhenReady
     }
 
     fun pause() {
-        player.playWhenReady = false
+        if (_state.value.embedded) {
+            embed.pause()
+            _state.update { it.copy(playWhenReady = false) }
+        } else {
+            player.playWhenReady = false
+        }
     }
 
     fun play() {
-        player.playWhenReady = true
+        if (_state.value.embedded) {
+            embed.play()
+            _state.update { it.copy(playWhenReady = true) }
+        } else {
+            player.playWhenReady = true
+        }
     }
 
     /** Stops and forgets the current video (player closed). */
     fun stop() {
         loadJob?.cancel()
         current = null
+        embed.stop()
         player.stop()
         player.clearMediaItems()
         _state.value = PlayerState()
@@ -211,12 +297,16 @@ class KidPlayer @Inject constructor(
         scope.launch {
             while (isActive) {
                 delay(TICK_MS)
-                if (current != null && (player.isPlaying || player.playbackState == Player.STATE_BUFFERING)) syncPosition()
+                if (current != null && !_state.value.embedded && (player.isPlaying || player.playbackState == Player.STATE_BUFFERING)) syncPosition()
             }
         }
     }
 
     companion object {
         private const val TICK_MS = 500L
+        private const val EMBED_ENDED = 0
+        private const val EMBED_PLAYING = 1
+        private const val EMBED_PAUSED = 2
+        private const val EMBED_BUFFERING = 3
     }
 }

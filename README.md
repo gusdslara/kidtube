@@ -58,14 +58,18 @@ There is no iOS version: KidTube is a native Kotlin/Jetpack Compose Android app.
 
 **On the phone**
 - Same catalog, channels and history, with a screen lock that only the PIN can undo.
-- A YouTube Kids-style player: no seek bar, no YouTube controls, **no ads**; "Episode X of N".
+- A YouTube Kids-style player: no seek bar, no YouTube controls, no ads in KidTube's own player; "Episode X of N".
 - **Connect TV**: finds the TV on the network (or by address, e.g. `http://192.168.1.50:8787`) and sends
   videos to play there. **TV-only mode** via Miracast/Smart View turns the phone into a remote.
 
-**No ads, any video.** KidTube does not use the YouTube embedded player: it extracts the video streams
-itself (NewPipeExtractor, falling back to YouTube's iOS/Android app clients for videos NewPipe cannot
-play, such as many "made for kids" ones) and plays them with its own Media3 player, up to 1080p on Wi-Fi
-and 480p on mobile data. The same streams are used for downloads.
+**No ads, almost any video.** KidTube extracts the video streams itself (NewPipeExtractor, falling back
+to YouTube's iOS/Android app clients for videos NewPipe cannot play) and plays them with its own Media3
+player, up to 1080p on Wi-Fi and 480p on mobile data. The same streams are used for downloads.
+
+**"Made for kids" videos** are the exception for now. Without a PO token, YouTube's servers serve only
+the first few MB of their streams. KidTube detects this before playing. These videos then play in
+YouTube's own embedded player, behind KidTube's controls, and YouTube may show ads there. They cannot
+be downloaded yet. Generating PO tokens on the device, as NewPipe does, is the next step.
 
 ## Screenshots
 

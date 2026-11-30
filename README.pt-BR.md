@@ -35,10 +35,15 @@ YouTube, recomendações nem comentários: só o que foi adicionado.
   vídeos assistidos até o fim, repetidos ou pulados, semelhança de título e canal, novidade e anti-repetição.
   A fila automática pula vídeos marcados com "não gostei".
 
-**Sem anúncios, qualquer vídeo.** Desde a 2.0 o KidTube não usa o player incorporado do YouTube: ele
-extrai os streams (NewPipeExtractor e, quando o NewPipe é recusado, os clientes do app do YouTube para
-iPhone/Android, que liberam os vídeos "feito para crianças") e toca no próprio player (Media3), até
-1080p no Wi-Fi e 480p nos dados móveis. Os mesmos streams servem para baixar.
+**Sem anúncios, quase qualquer vídeo.** Desde a 2.0 o KidTube extrai os streams sozinho
+(NewPipeExtractor e, quando o NewPipe é recusado, os clientes do app do YouTube para iPhone/Android) e
+toca no próprio player (Media3), até 1080p no Wi-Fi e 480p nos dados móveis. Os mesmos streams servem
+para baixar.
+
+**Vídeos "feito para crianças"** são a exceção por enquanto. Sem PO token, o YouTube só entrega os
+primeiros MB desses vídeos. O KidTube percebe isso antes de tocar e passa o vídeo para o player do
+próprio YouTube, por trás dos controles do KidTube, onde o YouTube pode mostrar anúncios. Esses vídeos
+ainda não podem ser baixados. O próximo passo é gerar o PO token no aparelho, como o NewPipe faz.
 
 **No celular**
 - Mesmo catálogo, canais e histórico, com trava de tela.

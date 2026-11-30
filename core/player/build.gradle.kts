@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.webkit)
 }
 
 dependencies {

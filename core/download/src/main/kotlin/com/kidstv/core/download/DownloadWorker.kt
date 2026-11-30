@@ -19,6 +19,7 @@ import com.kidstv.core.model.StreamQuality
 import com.kidstv.core.youtube.ResolvedStreams
 import com.kidstv.core.youtube.StreamPurpose
 import com.kidstv.core.youtube.StreamResolver
+import com.kidstv.core.youtube.StreamsRestrictedException
 import com.kidstv.core.youtube.VideoUnavailableException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -124,6 +125,7 @@ class DownloadWorker @AssistedInject constructor(
                 videoPart.delete()
                 audioPart.delete()
                 val message = when (e) {
+                    is StreamsRestrictedException -> "O YouTube ainda não libera o download deste vídeo (feito para crianças). Ele toca pelo player do YouTube."
                     is VideoUnavailableException -> "O YouTube não liberou este vídeo para download. Ele continua disponível por streaming."
                     else -> e.message ?: "Falha no download."
                 }

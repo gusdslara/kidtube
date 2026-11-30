@@ -9,7 +9,12 @@ data class PlayerState(
     val playWhenReady: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val error: PlayerError? = null
+    val error: PlayerError? = null,
+    /**
+     * Playing in YouTube's embed instead of our player: googlevideo only serves the start of this
+     * video's streams (see [com.kidstv.core.youtube.StreamsRestrictedException]). YouTube may show ads.
+     */
+    val embedded: Boolean = false
 ) {
     enum class Phase { IDLE, RESOLVING, BUFFERING, READY, ENDED, ERROR }
 

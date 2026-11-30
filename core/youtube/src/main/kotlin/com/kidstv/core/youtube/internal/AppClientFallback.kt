@@ -50,8 +50,8 @@ internal class AppClientFallback(private val http: OkHttpClient) {
         val thumbnailUrl: String?
     )
 
-    fun resolve(videoId: String): Answer? {
-        for (client in CLIENTS) {
+    fun resolve(videoId: String, clients: List<Client> = CLIENTS): Answer? {
+        for (client in clients) {
             val response = runCatching { player(client, videoId) }.getOrNull() ?: continue
             parse(response, client)?.let { return it }
         }

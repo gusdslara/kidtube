@@ -6,6 +6,7 @@ import com.kidstv.core.common.di.KidDispatchers
 import com.kidstv.core.model.YouTubeVideoDetails
 import com.kidstv.core.model.YouTubeVideoSummary
 import com.kidstv.core.youtube.internal.AppClientFallback
+import com.kidstv.core.youtube.internal.FullAccessProbe
 import com.kidstv.core.youtube.internal.OkHttpNewPipeDownloader
 import com.kidstv.core.youtube.internal.StreamCandidate
 import com.kidstv.core.youtube.internal.StreamSelector
@@ -43,11 +44,12 @@ data class YouTubeSearchPage(val results: List<YouTubeVideoSummary>, val nextTok
  */
 @Singleton
 class YouTubeClient @Inject constructor(
-    http: OkHttpClient,
+    private val http: OkHttpClient,
     @param:Dispatcher(KidDispatchers.IO) private val io: CoroutineDispatcher
 ) {
     private val service = ServiceList.YouTube
     private val fallback = AppClientFallback(http)
+    private val probe = FullAccessProbe(http)
     private val pages = ConcurrentHashMap<String, Pair<String, Page>>()
 
     init {
@@ -102,15 +104,21 @@ class YouTubeClient @Inject constructor(
     /**
      * Playable streams up to [maxHeight]. NewPipe first; when it refuses the video (made for kids,
      * age gate, "not available") the iOS/Android app clients are asked for direct URLs.
+     *
+     * @throws StreamsRestrictedException when googlevideo would cut the streams short.
      */
     suspend fun streams(videoId: String, maxHeight: Int, purpose: StreamPurpose): ResolvedStreams = withContext(io) {
+        resolveStreams(videoId, maxHeight, purpose).also { if (!probe.isFullyServed(it)) throw StreamsRestrictedException(videoId) }
+    }
+
+    private fun resolveStreams(videoId: String, maxHeight: Int, purpose: StreamPurpose): ResolvedStreams {
         val viaNewPipe = runCatching { newPipeStreams(videoId, maxHeight, purpose) }
-        viaNewPipe.getOrNull()?.let { return@withContext it }
+        viaNewPipe.getOrNull()?.let { return it }
         val answer = fallback.resolve(videoId)
         val viaApp = answer?.let {
             StreamSelector.select(videoId, it.candidates, it.hlsUrl, it.isLive, maxHeight, purpose, it.source)
         }
-        viaApp ?: throw VideoUnavailableException(
+        return viaApp ?: throw VideoUnavailableException(
             videoId,
             viaNewPipe.exceptionOrNull()?.message ?: "Nenhum formato disponível para este vídeo.",
             viaNewPipe.exceptionOrNull()

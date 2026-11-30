@@ -60,5 +60,13 @@ enum class StreamSource(val userAgent: String) {
 enum class StreamPurpose { PLAYBACK, DOWNLOAD }
 
 /** Thrown when neither NewPipe nor the app clients can play a video (removed, private, blocked). */
-class VideoUnavailableException(val videoId: String, message: String, cause: Throwable? = null) :
+open class VideoUnavailableException(val videoId: String, message: String, cause: Throwable? = null) :
     Exception(message, cause)
+
+/**
+ * The URLs resolved, but googlevideo serves only their first few MB. YouTube does this to "made
+ * for kids" videos requested without a PO token. The player falls back to the YouTube embed for
+ * them, and they cannot be downloaded yet.
+ */
+class StreamsRestrictedException(videoId: String) :
+    VideoUnavailableException(videoId, "O YouTube só libera este vídeo pelo player dele.")

@@ -17,6 +17,9 @@ class StreamResolver @Inject constructor(private val client: YouTubeClient) {
     private val cache = ConcurrentHashMap<Key, ResolvedStreams>()
     private val locks = ConcurrentHashMap<String, Mutex>()
 
+    /** Videos whose streams googlevideo cuts short, and when we found out (see [StreamsRestrictedException]). */
+    private val restricted = ConcurrentHashMap<String, Long>()
+
     suspend fun resolve(
         videoId: String,
         maxHeight: Int,
@@ -26,17 +29,27 @@ class StreamResolver @Inject constructor(private val client: YouTubeClient) {
         val key = Key(videoId, maxHeight, purpose)
         cache[key]?.takeIf { it.expiresAtMs - SAFETY_MS > nowMs }?.let { return it }
         return locks.getOrPut(videoId) { Mutex() }.withLock {
+            restricted[videoId]?.takeIf { nowMs - it < RESTRICTED_TTL_MS }?.let { throw StreamsRestrictedException(videoId) }
             cache[key]?.takeIf { it.expiresAtMs - SAFETY_MS > nowMs }
-                ?: client.streams(videoId, maxHeight, purpose).also { cache[key] = it }
+                ?: try {
+                    client.streams(videoId, maxHeight, purpose).also { cache[key] = it }
+                } catch (e: StreamsRestrictedException) {
+                    restricted[videoId] = nowMs
+                    throw e
+                }
         }
     }
 
     /** Drops cached URLs (the player got a 403: they expired early or were bound to another IP). */
     fun invalidate(videoId: String) {
         cache.keys.removeAll { it.videoId == videoId }
+        restricted.remove(videoId)
     }
 
     companion object {
         private const val SAFETY_MS = 10 * 60 * 1000L
+
+        /** How long to remember that a video only plays in the embed before checking again. */
+        private const val RESTRICTED_TTL_MS = 30 * 60 * 1000L
     }
 }

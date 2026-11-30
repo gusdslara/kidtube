@@ -13,6 +13,7 @@ import com.kidstv.core.player.MediaSources
 import com.kidstv.core.youtube.ResolvedStreams
 import com.kidstv.core.youtube.StreamPurpose
 import com.kidstv.core.youtube.StreamResolver
+import com.kidstv.core.youtube.StreamsRestrictedException
 import com.kidstv.core.youtube.YouTubeClient
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -90,9 +91,15 @@ class YouTubeSearchViewModel @Inject constructor(
 
     override suspend fun watchInfo(videoId: String): YouTubeWatchInfo = coroutineScope {
         val details = async { youtube.details(videoId) }
-        val preview = async { runCatching { resolver.resolve(videoId, PREVIEW_HEIGHT) }.getOrNull() }
-        val playback = async { runCatching { resolver.resolve(videoId, StreamQuality.DOWNLOAD_MAX_HEIGHT, StreamPurpose.PLAYBACK) }.getOrNull() }
-        YouTubeWatchInfo(details.await(), preview.await(), playback.await())
+        val preview = async { runCatching { resolver.resolve(videoId, PREVIEW_HEIGHT) } }
+        val playback = async { runCatching { resolver.resolve(videoId, StreamQuality.DOWNLOAD_MAX_HEIGHT, StreamPurpose.PLAYBACK) } }
+        val (p, full) = preview.await() to playback.await()
+        YouTubeWatchInfo(
+            details = details.await(),
+            preview = p.getOrNull(),
+            playback = full.getOrNull(),
+            embedOnly = listOf(p, full).any { it.exceptionOrNull() is StreamsRestrictedException }
+        )
     }
 
     override suspend fun search(query: String): List<YouTubeVideoSummary> = youtube.search(query).results

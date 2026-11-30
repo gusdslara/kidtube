@@ -38,6 +38,7 @@ import com.kidstv.core.designsystem.KidsColors
 import com.kidstv.core.model.Video
 import com.kidstv.core.player.NowPlaying
 import com.kidstv.core.player.PlayerState
+import com.kidstv.core.player.embed.EmbedSurface
 import com.kidstv.core.ui.VideoThumbnail
 import kotlinx.coroutines.delay
 
@@ -51,7 +52,7 @@ data class PlayerActions(
 )
 
 /**
- * The kid player: our ExoPlayer on screen plus the YouTube Kids-style controls (big pause,
+ * The kid player: our ExoPlayer (or, for videos only YouTube's embed can play, the embed) on screen plus the YouTube Kids-style controls (big pause,
  * read-only progress, "Episode X of N", queue while paused). Every screen that shows the
  * current video uses this with the same [player], so moving between them never reloads it.
  */
@@ -80,7 +81,11 @@ fun KidVideoPlayer(
     }
 
     Box(modifier.background(Color.Black)) {
-        PlayerSurface(player, Modifier.fillMaxSize())
+        if (state.embedded && state.videoId == video.id) {
+            EmbedSurface(Modifier.fillMaxSize())
+        } else {
+            PlayerSurface(player, Modifier.fillMaxSize())
+        }
 
         when {
             state.phase == PlayerState.Phase.RESOLVING && state.videoId == video.id -> {

@@ -105,6 +105,7 @@ import com.kidstv.core.model.ChannelWithVideos
 import com.kidstv.core.model.DownloadStatus
 import com.kidstv.core.model.Video
 import com.kidstv.core.model.YouTubeVideoSummary
+import com.kidstv.core.player.embed.YouTubeEmbedView
 import com.kidstv.core.ui.DownloadBadge
 import com.kidstv.core.ui.LocalDownloadProgress
 import kotlinx.coroutines.CancellationException
@@ -112,6 +113,7 @@ import kotlinx.coroutines.delay
 
 /** Tempo segurando/apontando antes da prévia começar (evita disparar ao só rolar a lista). */
 private const val PREVIEW_HOVER_DELAY_MS = 450L
+private const val EMBED_PREVIEW_SETTLE_MS = 1_500L
 
 /** Loads the video page and its streams through [LocalYouTubeLoader]; null while loading. */
 @Composable
@@ -225,10 +227,17 @@ private fun InlinePreview(videoId: String, onClose: () -> Unit) {
     var ready by remember(videoId) { mutableStateOf(false) }
     var streamFailed by remember(videoId) { mutableStateOf(false) }
     val streams = info?.getOrNull()?.preview
-    val previewFailed = info?.isFailure == true || (info != null && streams == null) || streamFailed
+    val embedOnly = info?.getOrNull()?.embedOnly == true
+    val previewFailed = info?.isFailure == true || (info != null && streams == null && !embedOnly) || streamFailed
 
     Box(Modifier.fillMaxSize()) {
-        if (streams != null && !streamFailed) {
+        if (embedOnly) {
+            YouTubeEmbedView(videoId = videoId, preview = true, modifier = Modifier.fillMaxSize())
+            LaunchedEffect(videoId) {
+                delay(EMBED_PREVIEW_SETTLE_MS) // let YouTube's start-up screen pass before showing it
+                ready = true
+            }
+        } else if (streams != null && !streamFailed) {
             StreamPreviewPlayer(
                 streams = streams,
                 muted = true,
@@ -514,6 +523,13 @@ private fun WatchContent(
         ) {
             val streams = loaded?.playback
             when {
+                // Only YouTube's own player can play this one (see YouTubeWatchInfo.embedOnly).
+                streams == null && loaded?.embedOnly == true -> YouTubeEmbedView(
+                    videoId = result.videoId,
+                    preview = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+
                 // Our own stream (no embed, no ads), with controls so parents can check it.
                 streams != null && playerError == null -> StreamPreviewPlayer(
                     streams = streams,
@@ -553,6 +569,14 @@ private fun WatchContent(
                     }
                 }
             }
+        }
+        if (loaded?.playback == null && loaded?.embedOnly == true) {
+            Text(
+                "O YouTube só libera este vídeo pelo player dele: pode ter anúncios e ainda não dá para baixar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            )
         }
 
         LazyColumn(

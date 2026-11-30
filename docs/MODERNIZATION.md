@@ -95,8 +95,21 @@ place to update (same as Ultratube).
 
 Done: toolchain, modules, Hilt, DataStore (with v1 migration and PBKDF2 PIN), Room schema export and
 migration tests, app-client fallback, the Media3 player for all playback, WorkManager downloads,
-focused ViewModels, R8, Lint + ktlint in CI. Verified live: a "made for kids" video that NewPipe
-refuses resolves to 1080p for playback and 720p for download through the iOS client.
+focused ViewModels, R8, Lint + ktlint in CI.
+
+**Not done: ad-free "made for kids" videos (goal 2 and part of goal 1).** The iOS client resolves
+these videos when NewPipe refuses them, at 1080p for playback and 720p for download. But googlevideo
+serves only the first ~4 MB of these URLs without a PO token: ranges after that answer 403. Normal
+videos serve fully. Measured in Nov 2026 with the IOS and ANDROID clients. ANDROID_VR, TVHTML5 and the
+embedded clients refuse the video outright. So `FullAccessProbe` asks for the tail of each track before
+playing. When the tail is refused, the resolver throws `StreamsRestrictedException`. The kid player
+then plays the video in YouTube's IFrame embed (`EmbedPlayer`, one WebView, no touches, YouTube's
+controls hidden, driven by KidTube's overlay). Downloads say the video cannot be downloaded yet.
+
+Next (2.1): an on-device PO token provider, like NewPipe's `PoTokenWebView`. BotGuard runs in a hidden
+WebView: `jnn/v1/Create`, then `GenerateIT`, then one token per visitor data and video id. The token
+plugs into NewPipeExtractor's `PoTokenProvider`, so these videos stream and download fully without
+the embed. No account or API key is involved; each install mints its own tokens.
 
 Where the build differs from the plan above, on purpose:
 
