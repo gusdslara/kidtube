@@ -53,7 +53,10 @@ sealed interface ResolvedStreams {
 enum class StreamSource(val userAgent: String) {
     NEWPIPE("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"),
     APP_CLIENT_IOS("com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"),
-    APP_CLIENT_ANDROID("com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip")
+    APP_CLIENT_ANDROID("com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"),
+
+    /** sabr:// streams of the WEB client with on-device PO tokens (see [SabrStreams]). */
+    SABR("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 }
 
 /** What the stream is for: playback can use any codec ExoPlayer handles, downloads need MP4/M4A. */
@@ -65,8 +68,9 @@ open class VideoUnavailableException(val videoId: String, message: String, cause
 
 /**
  * The URLs resolved, but googlevideo serves only their first few MB. YouTube does this to "made
- * for kids" videos requested without a PO token. The player falls back to the YouTube embed for
- * them, and they cannot be downloaded yet.
+ * for kids" videos requested without a PO token. KidTube then streams them over SABR with tokens
+ * minted on the device ([RestrictedStreams]); this is thrown only when that fails too, and the
+ * player falls back to the YouTube embed.
  */
 class StreamsRestrictedException(videoId: String) :
     VideoUnavailableException(videoId, "O YouTube só libera este vídeo pelo player dele.")

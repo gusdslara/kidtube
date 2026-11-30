@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.kidstv.core.youtube.ResolvedStreams
+import com.kidstv.core.youtube.SabrStreams
 import com.kidstv.core.youtube.StreamSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -28,7 +29,8 @@ import okhttp3.OkHttpClient
 @Singleton
 class MediaSources @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val http: OkHttpClient
+    private val http: OkHttpClient,
+    private val sabr: SabrStreams
 ) {
     private val factories = ConcurrentHashMap<String, DataSource.Factory>()
 
@@ -56,6 +58,8 @@ class MediaSources @Inject constructor(
 
     fun file(path: String): MediaSource = progressive(Uri.fromFile(File(path)), StreamSource.NEWPIPE.userAgent)
 
-    private fun progressive(uri: Uri, userAgent: String): MediaSource =
-        ProgressiveMediaSource.Factory(dataSource(userAgent)).createMediaSource(MediaItem.fromUri(uri))
+    private fun progressive(uri: Uri, userAgent: String): MediaSource {
+        val factory = if (SabrStreams.isSabr(uri.toString())) SabrDataSource.Factory(sabr) else dataSource(userAgent)
+        return ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(uri))
+    }
 }

@@ -40,10 +40,14 @@ YouTube, recomendações nem comentários: só o que foi adicionado.
 toca no próprio player (Media3), até 1080p no Wi-Fi e 480p nos dados móveis. Os mesmos streams servem
 para baixar.
 
-**Vídeos "feito para crianças"** são a exceção por enquanto. Sem PO token, o YouTube só entrega os
-primeiros MB desses vídeos. O KidTube percebe isso antes de tocar e passa o vídeo para o player do
-próprio YouTube, por trás dos controles do KidTube, onde o YouTube pode mostrar anúncios. Esses vídeos
-ainda não podem ser baixados. O próximo passo é gerar o PO token no aparelho, como o NewPipe faz.
+**Vídeos "feito para crianças" também (desde a 2.1).** O YouTube só entrega esses vídeos a players
+que provam ser legítimos (um PO token do BotGuard do Google), e só via SABR, o protocolo de streaming
+do player web. As URLs comuns param nos primeiros ~4 MB. Para esses vídeos, o KidTube abre por alguns
+segundos o player mobile do próprio YouTube numa WebView escondida e sem som. Ele copia a sessão de
+streaming que esse player inicia (URL SABR, PO token e dados do cliente), fecha a página e toca o vídeo
+com o seu próprio cliente SABR no mesmo player Media3, até 1080p. O download funciona do mesmo jeito.
+Se o player do YouTube não conseguir iniciar (por exemplo, numa WebView antiga demais), o vídeo volta a
+tocar no player incorporado do YouTube, como na 2.0.
 
 **No celular**
 - Mesmo catálogo, canais e histórico, com trava de tela.
