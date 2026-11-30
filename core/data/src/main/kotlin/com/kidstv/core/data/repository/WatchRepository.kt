@@ -13,7 +13,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Watch history and what the child liked, finished or skipped (never leaves the device). */
+/**
+ * Watch history and what the child liked, finished or skipped. It stays on the device, except likes
+ * when the parents copy the library to their TV (Parents › Copy library to the TV).
+ */
 @Singleton
 class WatchRepository @Inject constructor(
     private val historyDao: HistoryDao,
@@ -45,6 +48,15 @@ class WatchRepository @Inject constructor(
         val newRating = if (current.rating == rating) 0 else rating.coerceIn(-1, 1)
         statsDao.upsert(current.copy(rating = newRating, ratedAt = System.currentTimeMillis()).asEntity())
         return newRating
+    }
+
+    /** Video id → like (1) / dislike (-1), for the videos the child rated. */
+    suspend fun ratings(): Map<Long, Int> = statsDao.getAllOnce().filter { it.rating != 0 }.associate { it.videoId to it.rating }
+
+    /** Sets a like/dislike as is (copying a library), keeping the video's other stats. */
+    suspend fun setRating(videoId: Long, rating: Int) {
+        val current = statsDao.get(videoId)?.asModel() ?: VideoStats(videoId = videoId)
+        statsDao.upsert(current.copy(rating = rating.coerceIn(-1, 1), ratedAt = System.currentTimeMillis()).asEntity())
     }
 
     /** One viewing "session": how long the child watched, whether they finished or skipped it. */

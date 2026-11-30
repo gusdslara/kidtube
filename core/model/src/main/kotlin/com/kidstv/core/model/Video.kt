@@ -15,6 +15,7 @@ object AddedFrom {
     const val TV = "TV"
     const val TV_SEARCH = "TV_SEARCH"
     const val TV_QR_WEB = "TV_QR_WEB"
+    const val TV_PHONE_SYNC = "TV_PHONE_SYNC"
 }
 
 /** A video in the family catalog: a YouTube video (streamed or downloaded) or a file on the device. */

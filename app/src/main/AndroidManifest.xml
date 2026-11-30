@@ -54,6 +54,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+
+            <!-- kidtube://tv-sync?tv=…: the TV's QR page opens "Copy library to the TV" on the phone -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kidtube" android:host="tv-sync" />
+            </intent-filter>
         </activity>
 
         <!-- WorkManager is initialised on demand with the Hilt worker factory (KidsTvApplication). -->

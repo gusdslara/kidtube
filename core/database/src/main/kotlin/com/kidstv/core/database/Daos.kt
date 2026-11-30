@@ -178,6 +178,9 @@ interface StatsDao {
     @Query("SELECT * FROM video_stats")
     fun observeAll(): Flow<List<VideoStatsEntity>>
 
+    @Query("SELECT * FROM video_stats")
+    suspend fun getAllOnce(): List<VideoStatsEntity>
+
     @Query("SELECT * FROM video_stats WHERE videoId = :videoId LIMIT 1")
     suspend fun get(videoId: Long): VideoStatsEntity?
 

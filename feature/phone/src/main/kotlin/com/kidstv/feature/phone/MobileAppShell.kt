@@ -155,6 +155,8 @@ import com.kidstv.feature.parents.YouTubeSearchPanel
 import com.kidstv.feature.parents.YouTubeSearchUiState
 import com.kidstv.feature.parents.YouTubeSearchViewModel
 import com.kidstv.feature.remote.TvModeViewModel
+import com.kidstv.feature.remote.TvSyncLink
+import com.kidstv.feature.remote.TvSyncViewModel
 import kotlinx.coroutines.launch
 
 private enum class MobileTab(val label: String) {
@@ -173,7 +175,8 @@ fun MobileAppShell(
     parents: ParentsViewModel = hiltViewModel(),
     searchVm: YouTubeSearchViewModel = hiltViewModel(),
     playerVm: PlayerViewModel = hiltViewModel(),
-    tvMode: TvModeViewModel = hiltViewModel()
+    tvMode: TvModeViewModel = hiltViewModel(),
+    tvSync: TvSyncViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -216,6 +219,12 @@ fun MobileAppShell(
     var showUnlockDialog by remember { mutableStateOf(false) }
     var pendingTabAfterUnlock by remember { mutableStateOf<MobileTab?>(null) }
     var showPairTvDialog by remember { mutableStateOf(false) }
+    var showTvSync by remember { mutableStateOf(false) }
+    var tvSyncInitialUrl by remember { mutableStateOf<String?>(null) }
+    val tvSyncState by tvSync.state.collectAsState()
+    val tvSyncPreview by tvSync.preview.collectAsState()
+    val tvSyncTvs by tvSync.discoveredTvs.collectAsState()
+    val tvSyncLink by TvSyncLink.pending.collectAsState()
     var showMirrorGuide by remember { mutableStateOf(false) }
     var mirrorSettingsUnavailable by remember { mutableStateOf(false) }
     var selectedPlaylistId by remember { mutableStateOf<Long?>(null) }
@@ -239,6 +248,22 @@ fun MobileAppShell(
             }
 
             else -> showParentPinDialog = true
+        }
+    }
+    val openTvSync: (String?) -> Unit = { url ->
+        tvSyncInitialUrl = url
+        tvSync.open()
+        showTvSync = true
+    }
+    // Link da página da TV (QR Code) aberto neste celular: pede a senha dos pais e abre a cópia
+    LaunchedEffect(tvSyncLink, parentUnlocked) {
+        val url = tvSyncLink ?: return@LaunchedEffect
+        if (parentUnlocked) {
+            TvSyncLink.consume()
+            currentTab = MobileTab.PARENTS
+            openTvSync(url)
+        } else if (!showParentPinDialog && !showSetupPinDialog) {
+            openParents()
         }
     }
     // Trocar de aba com o vídeo aberto encolhe o player (como no YouTube) em vez de esconder a aba
@@ -758,6 +783,7 @@ fun MobileAppShell(
                                                 onOpenMiracast = openTvPicker,
                                                 onOpenPairTv = { showPairTvDialog = true },
                                                 onUnpairTv = { tvMode.unpairTv() },
+                                                onCopyLibraryToTv = { openTvSync(null) },
                                                 onAdjustQuotaMb = { parents.updateStorageQuotaMb(it) }
                                             )
                                         }
@@ -943,6 +969,20 @@ fun MobileAppShell(
             onPair = { url, pin ->
                 tvMode.pairWithTv(url, pin)
                 showPairTvDialog = false
+            }
+        )
+    }
+
+    if (showTvSync) {
+        TvSyncDialog(
+            state = tvSyncState,
+            preview = tvSyncPreview,
+            discoveredTvs = tvSyncTvs,
+            initialTvUrl = tvSyncInitialUrl,
+            onCopy = { url, pin, options -> tvSync.copyTo(url, pin, options) },
+            onDismiss = {
+                showTvSync = false
+                tvSync.reset()
             }
         )
     }
@@ -2122,6 +2162,7 @@ private fun ParentsTabContent(
     onOpenMiracast: () -> Unit,
     onOpenPairTv: () -> Unit,
     onUnpairTv: () -> Unit,
+    onCopyLibraryToTv: () -> Unit,
     onAdjustQuotaMb: (Int) -> Unit
 ) {
     LazyColumn(
@@ -2236,6 +2277,28 @@ private fun ParentsTabContent(
                                 Text("Desconectar", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, KidsColors.Border),
+                colors = CardDefaults.cardColors(containerColor = KidsColors.Surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Levar para a TV", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Copie os vídeos, canais e curtidas deste celular para a TV com KidTube, pelo Wi-Fi. " +
+                            "Na TV, abra Configurar c/ Celular.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(onClick = onCopyLibraryToTv, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Tv, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copiar biblioteca para a TV", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
