@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Allow local LAN HTTP server for TV QR Code setup & local TV remote control -->
+    <!-- HTTPS everywhere; plain HTTP only for the KidTube TV server on the local network
+         (Parents' panel and "Watch on TV"), whose LAN address is not known in advance. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />

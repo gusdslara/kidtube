@@ -5,4 +5,11 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Shown until the parental settings are loaded (the child lock must hold from the first frame). -->
+    <style name="Theme.KidTube.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FF0B0F17</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.KidTube</item>
+    </style>
 </resources>

@@ -1,85 +1,107 @@
 package com.kidstv.app
 
+import android.Manifest
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.view.OrientationEventListener
-import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.kidstv.app.player.TvMirrorPresentation
-import com.kidstv.app.ui.KidsTvViewModel
-import com.kidstv.app.ui.mobile.MobileAppShell
-import com.kidstv.app.ui.theme.KidsTvTheme
-import com.kidstv.app.ui.tv.TvAppShell
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.kidstv.core.common.DeviceInfo
+import com.kidstv.core.data.repository.ParentalRepository
+import com.kidstv.core.data.session.KidLock
+import com.kidstv.core.designsystem.KidsTvTheme
+import com.kidstv.core.player.KidPlayer
+import com.kidstv.core.player.PlaybackManager
+import com.kidstv.core.player.mirror.TvMirrorPresentation
+import com.kidstv.core.player.ui.PlayerViewModel
+import com.kidstv.feature.parents.ParentsViewModel
+import com.kidstv.feature.parents.ProvideYouTubeLoader
+import com.kidstv.feature.phone.MobileAppShell
+import com.kidstv.feature.remote.TvConnection
+import com.kidstv.feature.tv.TvAppShell
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var parental: ParentalRepository
 
-    private val viewModel: KidsTvViewModel by viewModels()
+    @Inject lateinit var kidLock: KidLock
 
-    private var pendingImportTitle: String? = null
-    private var pendingImportPlaylistId: Long? = null
-    private var activePresentation: TvMirrorPresentation? = null
+    @Inject lateinit var tvConnection: TvConnection
 
-    private val pickVideosLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            viewModel.importLocalVideos(
-                uris = uris,
-                customTitle = pendingImportTitle,
-                playlistId = pendingImportPlaylistId
-            )
-        }
-        pendingImportTitle = null
-        pendingImportPlaylistId = null
+    @Inject lateinit var kidPlayer: KidPlayer
+
+    @Inject lateinit var playback: PlaybackManager
+
+    private val playerVm: PlayerViewModel by viewModels()
+    private val parentsVm: ParentsViewModel by viewModels()
+
+    private val isAndroidTv by lazy { DeviceInfo.isAndroidTv(this) }
+    private var pendingImport: Pair<String?, Long?> = null to null
+    private var mirror: TvMirrorPresentation? = null
+    private var orientationWatcher: OrientationEventListener? = null
+
+    private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        val (title, channelId) = pendingImport
+        if (uris.isNotEmpty()) parentsVm.importLocalVideos(uris, title, channelId)
+        pendingImport = null to null
     }
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Keep the splash until the parental settings are read: the child lock must hold from frame one.
+        installSplashScreen().setKeepOnScreenCondition { !parental.isLoaded.value }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        askNotificationPermission()
 
-        // Vigia da trava: se a fixação de tela for desfeita pelo gesto do Android, fixa de novo
+        // Child lock watchdog: Android lets Back + Recents unpin without a PIN, so pin again.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     delay(700)
-                    viewModel.reassertKidLock(this@MainActivity)
+                    kidLock.reassert(this@MainActivity)
                 }
             }
         }
 
         setContent {
             KidsTvTheme {
-                val parental by viewModel.parentalState.collectAsState()
-                val externalDisplay by viewModel.externalDisplay.collectAsState()
-                val currentVideo by viewModel.currentVideo.collectAsState()
-                val initialSeekPos by viewModel.initialSeekPositionMs.collectAsState()
-                val isFullscreen by viewModel.isFullscreen.collectAsState()
+                val settings by parental.settings.collectAsStateWithLifecycle()
+                val display by tvConnection.display.collectAsStateWithLifecycle()
+                val nowPlaying by playerVm.nowPlaying.collectAsStateWithLifecycle()
+                val isFullscreen by playerVm.isFullscreen.collectAsStateWithLifecycle()
 
-                // Immersive bars when Kid Lock or Fullscreen is active
-                LaunchedEffect(parental.isKidLockActive, isFullscreen) {
-                    applySystemBarsVisibility(hide = parental.isKidLockActive || isFullscreen)
+                LaunchedEffect(settings.isKidLockActive, isFullscreen) {
+                    setSystemBarsHidden(settings.isKidLockActive || isFullscreen)
                 }
 
-                // Tela cheia é sempre na horizontal (como no YouTube Kids); ao sair, volta em pé
-                val playingHere = currentVideo != null && !parental.forceTvListOnlyMode
+                // Fullscreen is always landscape (like YouTube Kids); leaving it goes back upright.
+                val playingHere = nowPlaying != null && !settings.forceTvListOnlyMode
                 LaunchedEffect(isFullscreen, playingHere) {
-                    if (viewModel.isAndroidTv) return@LaunchedEffect
+                    if (isAndroidTv) return@LaunchedEffect
                     if (isFullscreen && playingHere) {
                         enterLandscapeFullscreen()
                     } else if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
@@ -87,47 +109,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Manage Presentation window when Miracast / External Display is connected + Force TV mode is ON
-                LaunchedEffect(externalDisplay, currentVideo, initialSeekPos, parental.forceTvListOnlyMode) {
-                    activePresentation?.dismiss()
-                    activePresentation = null
-
-                    val display = externalDisplay
-                    if (!viewModel.isAndroidTv && display != null && parental.forceTvListOnlyMode) {
-                        val pres = TvMirrorPresentation(
-                            outerContext = this@MainActivity,
-                            display = display,
-                            lifecycleOwner = this@MainActivity,
-                            savedStateRegistryOwner = this@MainActivity,
-                            video = currentVideo,
-                            // Reconectou a TV no meio do vídeo: continua de onde parou
-                            initialPositionMs = viewModel.playbackProgress.value.first
-                                .takeIf { it > 1000L } ?: initialSeekPos,
-                            onNextVideo = { viewModel.playNextInQueue() },
-                            onProgress = { pos, dur ->
-                                currentVideo?.let { viewModel.onVideoProgress(it.id, pos, dur) }
-                            },
-                            onEnded = { viewModel.onVideoEnded() },
-                            togglePlayRequests = viewModel.playerToggleRequests,
-                            onPlayingChanged = { viewModel.onPlayerPlayingChanged(it) }
-                        )
-                        runCatching {
-                            pres.show()
-                            activePresentation = pres
-                        }
+                // TV mode with a mirrored TV: the player goes full screen on the second display.
+                LaunchedEffect(display, settings.forceTvListOnlyMode) {
+                    mirror?.dismiss()
+                    mirror = null
+                    val target = display
+                    if (!isAndroidTv && target != null && settings.forceTvListOnlyMode) {
+                        val presentation = TvMirrorPresentation(this@MainActivity, target, this@MainActivity, this@MainActivity, kidPlayer, playback)
+                        runCatching { presentation.show() }.onSuccess { mirror = presentation }
                     }
                 }
 
-                val pickHandler: (String?, Long?) -> Unit = { title, plId ->
-                    pendingImportTitle = title
-                    pendingImportPlaylistId = plId
-                    pickVideosLauncher.launch(arrayOf("video/*"))
+                val pickHandler: (String?, Long?) -> Unit = { title, channelId ->
+                    pendingImport = title to channelId
+                    pickVideos.launch(arrayOf("video/*"))
                 }
-
-                if (viewModel.isAndroidTv) {
-                    TvAppShell(viewModel = viewModel, onPickLocalVideos = pickHandler)
-                } else {
-                    MobileAppShell(viewModel = viewModel, onPickLocalVideos = pickHandler)
+                // The parents' search previews and "Watch" page load through this, on phone and TV.
+                ProvideYouTubeLoader {
+                    if (isAndroidTv) TvAppShell(onPickLocalVideos = pickHandler) else MobileAppShell(onPickLocalVideos = pickHandler)
                 }
             }
         }
@@ -135,80 +134,74 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // A fixação de tela pode ter sido desfeita pelo gesto do Android ou para conectar a TV
-        viewModel.reassertKidLock(this, fromResume = true)
+        kidLock.reassert(this, fromResume = true)
     }
 
     override fun onPause() {
-        viewModel.onHostPaused()
-        viewModel.flushChannelProgressNow()
+        kidLock.onHostPaused()
+        playback.flushChannel()
         super.onPause()
     }
 
     override fun onDestroy() {
-        uprightWatcher?.disable()
-        activePresentation?.dismiss()
-        activePresentation = null
+        orientationWatcher?.disable()
+        mirror?.dismiss()
+        mirror = null
         super.onDestroy()
     }
 
-    private var uprightWatcher: OrientationEventListener? = null
+    private fun askNotificationPermission() {
+        if (isAndroidTv || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     private fun enterLandscapeFullscreen() {
-        uprightWatcher?.disable()
-        uprightWatcher = null
+        orientationWatcher?.disable()
+        orientationWatcher = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        // Como no YouTube: com a rotação automática ligada, deitar o celular e depois pôr em pé
-        // de novo sai da tela cheia (só depois de ter visto o aparelho deitado de verdade)
-        val autoRotate = runCatching {
-            Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION) == 1
-        }.getOrDefault(false)
+        // As on YouTube: with auto-rotate on, lying the phone down and standing it up again leaves
+        // fullscreen (only after the device was really seen in landscape).
+        val autoRotate = runCatching { Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION) == 1 }.getOrDefault(false)
         if (!autoRotate) return
         var seenLandscape = false
-        uprightWatcher = object : OrientationEventListener(this) {
+        orientationWatcher = object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
                 if (degrees == ORIENTATION_UNKNOWN) return
                 if (degrees in 60..120 || degrees in 240..300) seenLandscape = true
                 if (seenLandscape && (degrees <= 15 || degrees >= 345)) {
                     disable()
-                    uprightWatcher = null
-                    viewModel.setFullscreen(false)
+                    orientationWatcher = null
+                    playerVm.setFullscreen(false)
                 }
             }
         }.also { if (it.canDetectOrientation()) it.enable() }
     }
 
-    /**
-     * Saiu da tela cheia: volta em pé (no tablet, solta direto). Fica em pé até o aparelho
-     * estar de fato em pé, e aí libera a rotação automática de novo, como o YouTube faz.
-     */
+    /** Back upright after fullscreen (tablets: free); auto-rotate returns once the phone is upright. */
     private fun returnToPortrait() {
         if (resources.configuration.smallestScreenWidthDp >= 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             return
         }
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        uprightWatcher?.disable()
-        uprightWatcher = object : OrientationEventListener(this) {
+        orientationWatcher?.disable()
+        orientationWatcher = object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
                 if (degrees == ORIENTATION_UNKNOWN) return
                 if (degrees <= 20 || degrees >= 340) {
                     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                     disable()
-                    uprightWatcher = null
+                    orientationWatcher = null
                 }
             }
         }.also { if (it.canDetectOrientation()) it.enable() else requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 
-    private fun applySystemBarsVisibility(hide: Boolean) {
+    private fun setSystemBarsHidden(hide: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (hide) {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hide) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
     }
 }

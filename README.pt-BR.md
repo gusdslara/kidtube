@@ -27,15 +27,23 @@ YouTube, recomendações nem comentários: só o que foi adicionado.
   Vídeos baixados têm um selo de download no canto inferior direito da miniatura.
 - **Gostos da criança**: o que ela marcou com gostei / não gostei, mais assistidos, o que costuma pular,
   tempo assistido e interesses percebidos.
-- A sessão dos pais expira sozinha após 10 minutos sem uso ou ao travar a tela.
+- A sessão dos pais expira sozinha após 10 minutos sem uso ou ao apagar a tela. Cinco PINs errados
+  bloqueiam novas tentativas por 30 segundos; o PIN fica guardado com hash PBKDF2.
 
 **Recomendação para a criança**
 - O Início é ordenado por um algoritmo local (nada sai do aparelho) que combina gostei/não gostei,
   vídeos assistidos até o fim, repetidos ou pulados, semelhança de título e canal, novidade e anti-repetição.
   A fila automática pula vídeos marcados com "não gostei".
 
-> Limitação: o YouTube não libera download de vídeos marcados como "feito para crianças"
-> (muitos desenhos e músicas infantis). Esses continuam disponíveis por streaming e o app avisa.
+**Sem anúncios, quase qualquer vídeo.** Desde a 2.0 o KidTube extrai os streams sozinho
+(NewPipeExtractor e, quando o NewPipe é recusado, os clientes do app do YouTube para iPhone/Android) e
+toca no próprio player (Media3), até 1080p no Wi-Fi e 480p nos dados móveis. Os mesmos streams servem
+para baixar.
+
+**Vídeos "feito para crianças"** são a exceção por enquanto. Sem PO token, o YouTube só entrega os
+primeiros MB desses vídeos. O KidTube percebe isso antes de tocar e passa o vídeo para o player do
+próprio YouTube, por trás dos controles do KidTube, onde o YouTube pode mostrar anúncios. Esses vídeos
+ainda não podem ser baixados. O próximo passo é gerar o PO token no aparelho, como o NewPipe faz.
 
 **No celular**
 - Mesmo catálogo, canais e histórico, com trava de tela.
@@ -46,29 +54,25 @@ YouTube, recomendações nem comentários: só o que foi adicionado.
 
 ## Tecnologia
 
-Kotlin + Jetpack Compose (Material 3), Room (banco local), Media3/ExoPlayer para vídeos
-locais e baixados, player do YouTube embutido para streaming, NewPipeExtractor (busca e download
-do YouTube, licença GPLv3), OkHttp, Coil, ZXing (QR Code), NanoHTTPD (painel web).
-`minSdk 26`, `targetSdk 35`. Interface em português.
+Kotlin 2.4, Jetpack Compose (Material 3), Hilt, Room, DataStore, WorkManager, Media3/ExoPlayer,
+NewPipeExtractor (GPLv3), OkHttp, Coil 3, ZXing (QR Code), NanoHTTPD (painel web).
+`minSdk 26`, `targetSdk 36`, `compileSdk 37`. Interface em português.
 
-```
-app/src/main/java/com/kidstv/app/
-├── data/        Room (vídeos, playlists, histórico), repositório, PIN dos pais, armazenamento
-├── player/      player do YouTube, player local, display externo (espelhamento)
-├── server/      servidor local da TV, cliente do celular, HTML do Painel dos Pais
-├── ui/tv/       interface de TV (D-pad)
-├── ui/mobile/   interface de celular
-└── ui/components, ui/theme, util/
-```
+O código é dividido em módulos `core:*` (modelo, banco, preferências, extração do YouTube, dados,
+downloads, player, rede, design) e `feature:*` (início da criança, área dos pais, modo TV, telas de
+celular e de TV); a estrutura completa está no [README em inglês](README.md#tech) e o plano em
+[`docs/MODERNIZATION.md`](docs/MODERNIZATION.md).
 
 ## Compilar e instalar
 
-Requer JDK 17 e Android SDK (o caminho vai em `local.properties`, que não é versionado).
+Requer JDK 21 ou mais novo para rodar o Gradle (o app gera bytecode Java 17) e o Android SDK com a
+plataforma `android-37.2` (o caminho vai em `local.properties`, que não é versionado).
 
 ```sh
-./gradlew assembleDebug              # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest          # testes unitários
-KIDTUBE_LIVE_TESTS=true ./gradlew testDebugUnitTest --tests '*YouTubeServiceLiveTest*'  # busca/download real
+./gradlew assembleDebug              # com.kidstv.app.debug, instala ao lado do app de verdade
+./gradlew testDebugUnitTest          # testes unitários (Robolectric para migrações e DataStore)
+./gradlew spotlessCheck lintDebug    # ktlint e Android Lint, como no CI
+KIDTUBE_LIVE_TESTS=true ./gradlew :core:youtube:testDebugUnitTest --tests '*Live*'  # YouTube real
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 

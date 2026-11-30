@@ -1,32 +1,36 @@
 package com.kidstv.app
 
 import android.app.Application
-import com.kidstv.app.data.db.KidsTvDatabase
-import com.kidstv.app.data.download.VideoDownloadManager
-import com.kidstv.app.data.repository.KidsTvRepository
-import com.kidstv.app.data.security.ParentalPrefs
-import com.kidstv.app.data.storage.DeviceStorageManager
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.kidstv.core.common.di.ApplicationScope
+import com.kidstv.core.data.download.DownloadScheduler
+import com.kidstv.core.data.session.UserMessages
+import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
-class KidsTvApplication : Application() {
+@HiltAndroidApp
+class KidsTvApplication : Application(), Configuration.Provider {
+    @Inject lateinit var workerFactory: HiltWorkerFactory
 
-    lateinit var repository: KidsTvRepository
-        private set
+    @Inject lateinit var downloads: DownloadScheduler
+
+    @Inject lateinit var messages: UserMessages
+
+    @Inject @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
-        val db = KidsTvDatabase.getInstance(this)
-        val storage = DeviceStorageManager(this)
-        val prefs = ParentalPrefs(this)
-        repository = KidsTvRepository(
-            videoDao = db.videoDao(),
-            playlistDao = db.playlistDao(),
-            historyDao = db.historyDao(),
-            statsDao = db.statsDao(),
-            storageManager = storage,
-            parentalPrefs = prefs,
-            downloads = VideoDownloadManager(db.videoDao(), storage, prefs)
-        )
-        // Retoma downloads que estavam em andamento quando o app foi fechado
-        repository.downloads.resumePending()
+        appScope.launch {
+            // Downloads v1 left queued or running continue under WorkManager.
+            downloads.resumePending()
+        }
+        appScope.launch { downloads.events.collect(messages::show) }
     }
 }

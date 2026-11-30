@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             content {
@@ -17,12 +18,18 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // NewPipeExtractor (busca e download do YouTube sem chave de API)
+        // NewPipeExtractor (YouTube search and streams without an API key)
         maven("https://jitpack.io") {
             content { includeGroupByRegex("com\\.github\\.[Tt]eam[Nn]ew[Pp]ipe.*") }
         }
     }
 }
 
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+
 rootProject.name = "KidTube"
 include(":app")
+include(":core:model", ":core:common", ":core:database", ":core:datastore", ":core:youtube", ":core:data", ":core:download")
+include(":core:designsystem", ":core:ui", ":core:player", ":core:network")
+include(":feature:home", ":feature:parents", ":feature:remote")
+include(":feature:phone", ":feature:tv")
