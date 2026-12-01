@@ -64,6 +64,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Auto-update and notices from apps.gustavolara.pro (gl-updater module). -->
+        <meta-data
+            android:name="pro.gustavolara.apps.APP_ID"
+            android:value="kidtube" />
+
         <!-- WorkManager is initialised on demand with the Hilt worker factory (KidsTvApplication). -->
         <provider
             android:name="androidx.startup.InitializationProvider"

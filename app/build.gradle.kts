@@ -76,6 +76,7 @@ dependencies {
     implementation(projects.feature.remote)
     implementation(projects.feature.phone)
     implementation(projects.feature.tv)
+    implementation(projects.glUpdater)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
