@@ -152,7 +152,7 @@ public final class AppUpdater {
         Bundle m = meta(c);
         if (!m.getBoolean("pro.gustavolara.apps.ENABLED", true)) return false;
         // Ligado também em builds debug (vários apps são distribuídos assim). Uma build de desenvolvimento
-        // com outra assinatura ou sufixo (.debug/.staging) nunca é trocada: pacote e certificado são conferidos.
+        // com outra assinatura ou sufixo (.debug) nunca é trocada: pacote e certificado são conferidos.
         boolean debuggable = (c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         return !debuggable || m.getBoolean("pro.gustavolara.apps.DEBUG_BUILDS", true);
     }
@@ -274,7 +274,7 @@ public final class AppUpdater {
         if (prefs(c).getLong("bad_vc", -1) == remote) return null; // APK incompatível (outra assinatura/pacote): não insiste
         if (m.optInt("minSdk", 0) > Build.VERSION.SDK_INT) return null;
         String pkg = m.optString("package", "");
-        if (!pkg.isEmpty() && !pkg.equals(c.getPackageName())) return null; // ex.: build .debug/.staging de outro pacote
+        if (!pkg.isEmpty() && !pkg.equals(c.getPackageName())) return null; // ex.: build .debug de outro pacote
         JSONObject apk = pickApk(m);
         if (apk == null) return null;
 

@@ -16,8 +16,8 @@ android {
 
     defaultConfig {
         applicationId = "com.kidstv.app"
-        versionCode = 12
-        versionName = "2.2.2"
+        versionCode = 13
+        versionName = "2.2.3"
     }
 
     signingConfigs {
@@ -42,15 +42,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        }
-        // Release code (R8) with the debug key and its own id: checks the shrunk app on a device
-        // without touching an installed KidTube.
-        create("staging") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".staging"
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += "release"
-            resValue("string", "app_name", "KidTube Staging")
         }
     }
 
