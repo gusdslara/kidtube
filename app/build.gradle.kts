@@ -16,8 +16,8 @@ android {
 
     defaultConfig {
         applicationId = "com.kidstv.app"
-        versionCode = 13
-        versionName = "2.2.3"
+        versionCode = 14
+        versionName = "2.2.4"
     }
 
     signingConfigs {
